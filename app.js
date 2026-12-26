@@ -44,6 +44,7 @@ const App = {
     document.getElementById('btnHint').addEventListener('click', () => this.hint());
     document.getElementById('btnSort').addEventListener('click', () => this.sortHand());
     document.getElementById('btnHelp').addEventListener('click', () => this.showRules());
+    document.getElementById('btnOnline').addEventListener('click', () => this.showOnlineMenu());
     document.getElementById('btnOrientation').addEventListener('click', (e) => {
       const isLandscape = document.body.classList.toggle('landscape');
       e.target.textContent = isLandscape ? '竖屏' : '横屏';
@@ -52,6 +53,77 @@ const App = {
       Voice.enabled = !Voice.enabled;
       e.target.textContent = Voice.enabled ? '语音开' : '语音关';
     });
+  },
+
+  /** 联机菜单 */
+  showOnlineMenu() {
+    Render.modal('联机对战', `
+      <p style="margin-bottom:8px">和朋友一起玩：创建房间或输入房间号加入</p>
+      <p style="font-size:11px;color:#888;margin-bottom:12px">联机模式下，AI 位置由真人玩家补位，人不够的位置自动由 AI 替补</p>
+    `, [
+      { label: '创建房间（我当房主）', onClick: () => this.hostRoom() },
+      { label: '输入房间号加入', onClick: () => {
+        const roomId = prompt('请输入 4 位房间号（如 ab12）:');
+        if (roomId) this.joinRoom(roomId.trim().toLowerCase());
+      } },
+      { label: '取消' }
+    ]);
+  },
+
+  /** 房主创建房间 */
+  async hostRoom() {
+    try {
+      const roomId = await Net.host();
+      Render.modal('房间已创建', `
+        <p style="font-size:14px;margin-bottom:8px">你的房间号：<b style="color:#d43f3a;font-size:18px">${roomId}</b></p>
+        <p style="font-size:12px;color:#666">把这个房间号发给朋友，让他们点"联机→输入房间号加入"</p>
+        <p style="font-size:12px;color:#666;margin-top:6px">当前在线：${Net.playerCount()}/4 人</p>
+        <p style="font-size:11px;color:#888;margin-top:10px">人齐后点"开始对局"（人不够的位置由 AI 替补）</p>
+      `, [
+        { label: '开始对局', onClick: () => { this.onlineMode = true; this.newGame(); } },
+        { label: '关闭' }
+      ]);
+    } catch (err) {
+      Render.toast('创建房间失败：' + err.message);
+    }
+  },
+
+  /** 客人加入房间 */
+  async joinRoom(roomId) {
+    try {
+      const seat = await Net.join(roomId);
+      Render.toast(`已加入房间，你是座位 ${seat}（${['我','右家','对家','左家'][seat]}）`);
+      // 客人等待房主发牌
+      Net.onMessage = (msg) => this.handleNetMessage(msg);
+    } catch (err) {
+      Render.toast('加入失败：' + err.message);
+    }
+  },
+
+  /** 处理网络消息 */
+  handleNetMessage(msg) {
+    const s = this.state;
+    switch (msg.type) {
+      case 'DEAL':
+        // 房主广播发牌结果
+        s.hands = msg.hands;
+        s.bottom = msg.bottom;
+        s.dealerSeat = msg.dealerSeat;
+        s.trumpSuit = msg.trumpSuit;
+        s.level = msg.level;
+        s.phase = 'PLAYING';
+        Render.renderHand(s.hands[Net.mySeat], s.selected);
+        Render.renderTop(s.level, s.trumpSuit, 0, 0);
+        break;
+      case 'PLAY':
+        // 其他玩家出牌
+        this.submitPlay(msg.seat, msg.cards);
+        break;
+      case 'TRICK_END':
+        s.currentTrick = [];
+        s.turnSeat = msg.winner;
+        break;
+    }
   },
 
   /** 开新局 */
@@ -143,11 +215,14 @@ const App = {
     Render.message('庄家埋底中…');
     Voice.bury();
 
+    // 正确流程：庄家先拿回底牌 6 张（39→45），再选 6 张埋回（45→39）
+    s.hands[s.dealerSeat] = [...s.hands[s.dealerSeat], ...s.bottom];
     const buryCards = AI.bury(s.hands[s.dealerSeat], s.level, s.trumpSuit);
     buryCards.forEach(c => {
       s.hands[s.dealerSeat] = s.hands[s.dealerSeat].filter(x => x.id !== c.id);
     });
-    s.bottom = [...s.bottom, ...buryCards]; // 底牌 6+6=12 张
+    // 底牌 = 庄家重新埋的 6 张（不是原来的6+埋的6）
+    s.bottom = buryCards.slice(0, Engine.BURY_COUNT);
     s.bottomPoints = Engine.scoreOf(s.bottom);
     s.bottomJokers = s.bottom.filter(c => c.isBigJoker).length;
     if (s.bottomJokers > 0) {

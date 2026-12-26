@@ -24,8 +24,8 @@
       </div>
     </div>
     <div class="tb-right">
+      <button class="tb-btn" id="btnOnline">联机</button>
       <button class="tb-btn" id="btnOrientation">横屏</button>
-      <button class="tb-btn" id="btnMenu">菜单</button>
       <button class="tb-btn" id="btnHelp">规则</button>
     </div>
   </header>
@@ -122,10 +122,12 @@
   <div class="toast hidden" id="toast"></div>
 </div>
 
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="engine.js"></script>
 <script src="ai.js"></script>
 <script src="audio.js"></script>
 <script src="render.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

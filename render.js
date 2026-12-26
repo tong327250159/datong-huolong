@@ -16,12 +16,12 @@ const Render = {
     }
     el.dataset.cardId = card.id;
     if (card.isBigJoker) {
-      el.innerHTML = '<div class="big-joker">大王</div>';
+      el.innerHTML = '<div class="corner"><div class="rank">王</div></div><div class="big-joker">大王</div>';
     } else if (card.isSmallJoker) {
-      el.innerHTML = '<div class="small-joker">小王</div>';
+      el.innerHTML = '<div class="corner"><div class="rank">王</div></div><div class="small-joker">小王</div>';
     } else {
       const sym = Engine.SUIT_SYMBOL[card.suit];
-      el.innerHTML = `<div class="rank">${card.rank}</div><div class="suit">${sym}</div>`;
+      el.innerHTML = `<div class="corner"><div class="rank">${card.rank}</div><div class="suit">${sym}</div></div><div class="center-suit">${sym}</div>`;
     }
     if (opts.selected) el.classList.add('selected');
     if (opts.playing) el.classList.add('playing');

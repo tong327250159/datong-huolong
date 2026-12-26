@@ -110,39 +110,56 @@ body {
 }
 .bottom-info { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; padding-left: 6px; }
 
-/* ===== 扑克牌（精美版） ===== */
+/* ===== 扑克牌（精美版 v4 —— 对标欢乐斗地主） ===== */
 .card {
   width: var(--card-w); height: var(--card-h);
-  background: linear-gradient(180deg, #ffffff 0%, #f5f5f5 100%);
+  background: linear-gradient(135deg, #fefefe 0%, #f0f0f0 100%);
   border-radius: var(--card-radius);
   display: flex; flex-direction: column; justify-content: space-between;
   padding: 2px 3px;
   font-weight: bold;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.4), inset 0 0 0 1px #ddd;
+  box-shadow: 0 3px 6px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(0,0,0,0.08);
   position: relative;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
   cursor: pointer;
   flex-shrink: 0;
+  overflow: hidden;
 }
-.card.red { color: var(--red); }
-.card.black { color: var(--black); }
-.card .rank { font-size: 13px; line-height: 1; }
-.card .suit { font-size: 10px; line-height: 1; }
-.card .big-joker { color: var(--red); font-size: 10px; writing-mode: vertical-lr; font-weight: bold; }
-.card .small-joker { color: #555; font-size: 10px; writing-mode: vertical-lr; font-weight: bold; }
+/* 牌面细微纹理 */
+.card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(circle at 30% 20%, rgba(255,255,255,0.6), transparent 60%);
+  pointer-events: none;
+}
+.card.red { color: #d43f3a; }
+.card.black { color: #1a1a1a; }
+/* 左上角角标 */
+.card .corner {
+  display: flex; flex-direction: column; align-items: center; line-height: 1;
+}
+.card .corner .rank { font-size: 14px; font-weight: 900; }
+.card .corner .suit { font-size: 11px; margin-top: 1px; }
+/* 中央大花色 */
+.card .center-suit {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  font-size: 18px; opacity: 0.85;
+}
+.card .big-joker { color: #d43f3a; font-size: 9px; writing-mode: vertical-lr; font-weight: 900; letter-spacing: 1px; }
+.card .small-joker { color: #666; font-size: 9px; writing-mode: vertical-lr; font-weight: 900; letter-spacing: 1px; }
 
 .card.back {
-  background: repeating-linear-gradient(45deg, #2a7fd4, #2a7fd4 5px, #1a5fa8 5px, #1a5fa8 10px);
+  background: repeating-linear-gradient(45deg, #2a7fd4, #2a7fd4 4px, #1a5fa8 4px, #1a5fa8 8px);
   display: flex; align-items: center; justify-content: center;
 }
-.card.back::after { content: "♦"; color: rgba(255,255,255,0.4); font-size: 20px; }
+.card.back::after { content: "♦"; color: rgba(255,255,255,0.5); font-size: 22px; }
 
 /* 手牌叠放 */
-.hand-area .card { margin-left: -24px; }
+.hand-area .card { margin-left: -26px; }
 .hand-area .card:first-child { margin-left: 0; }
-.hand-area .card.selected { transform: translateY(-14px); box-shadow: 0 4px 8px rgba(0,0,0,0.5), 0 0 0 2px var(--gold); }
-.hand-area .card:hover { transform: translateY(-5px); }
-.hand-area .card.selected:hover { transform: translateY(-14px); }
+.hand-area .card.selected { transform: translateY(-16px); box-shadow: 0 6px 12px rgba(0,0,0,0.5), 0 0 0 2px #f5c542, 0 0 12px rgba(245,197,66,0.6); }
+.hand-area .card:hover { transform: translateY(-6px); }
+.hand-area .card.selected:hover { transform: translateY(-16px); }
 
 /* 桌面上的牌 */
 .played-area .card { width: 36px; height: 52px; }
