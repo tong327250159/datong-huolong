@@ -6,6 +6,11 @@
 <meta name="theme-color" content="#0d6b3f">
 <title>大同攉龙</title>
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/icon.jpg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="攉龙">
 </head>
 <body>
 <div id="app">
@@ -129,5 +134,17 @@
 <script src="render.js"></script>
 <script src="net.js"></script>
 <script src="app.js"></script>
+<script>
+// 注册 Service Worker（PWA 离线支持）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').then(() => {
+      console.log('SW 注册成功');
+    }).catch((err) => {
+      console.log('SW 注册失败:', err);
+    });
+  });
+}
+</script>
 </body>
 </html>
