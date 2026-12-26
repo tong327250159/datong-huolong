@@ -1,0 +1,19 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
+*.swp
+
+# Build outputs
+*.apk
+*.aab
+*.keystore
+*.jks
+unpackage/
+dist/
+
+# Logs
+*.log

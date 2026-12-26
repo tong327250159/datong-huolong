@@ -1,0 +1,249 @@
+/* ===== 大同攉龙 v3 样式 —— 参考欢乐斗地主视觉语言 ===== */
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; user-select: none; -webkit-user-select: none; }
+
+:root {
+  --felt: #0d6b3f;
+  --felt-dark: #095532;
+  --felt-edge: #0a4a2c;
+  --gold: #f5c542;
+  --gold-dark: #c99a1f;
+  --red: #d43f3a;
+  --black: #1a1a1a;
+  --card-w: 42px;
+  --card-h: 60px;
+  --card-radius: 5px;
+}
+
+body {
+  background: radial-gradient(ellipse at center, #13804c 0%, #0d6b3f 50%, #095532 100%);
+  color: #fff;
+}
+
+#app { width: 100%; height: 100%; display: flex; flex-direction: column; position: relative; }
+
+/* ===== 顶部栏 ===== */
+#topbar {
+  height: 46px;
+  background: linear-gradient(180deg, #0a4a2c, #083d25);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  z-index: 10;
+}
+.tb-left, .tb-right { display: flex; align-items: center; gap: 6px; }
+.logo { font-weight: bold; font-size: 15px; color: var(--gold); text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+.level-badge {
+  background: linear-gradient(180deg, #f5c542, #d4a520); color: #5a3a00; font-weight: bold;
+  padding: 2px 10px; border-radius: 12px; font-size: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+}
+.tb-center { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.trump-suit { color: #ffe9a8; }
+.score-board { display: flex; gap: 8px; }
+.score-zhuang b, .score-xian b { color: var(--gold); margin-left: 2px; }
+.tb-btn {
+  background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.2); color: #fff;
+  padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;
+}
+.tb-btn:active { background: rgba(255,255,255,0.3); }
+
+/* ===== 牌桌 ===== */
+#table {
+  flex: 1; display: flex; flex-direction: column;
+  position: relative; overflow: hidden;
+  padding: 6px;
+}
+/* 晋北黄昏天际线装饰 */
+#table::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 40px;
+  background: linear-gradient(180deg, rgba(245,150,80,0.15) 0%, transparent 100%);
+  pointer-events: none;
+}
+
+.seat { position: absolute; }
+.seat-top { top: 6px; left: 50%; transform: translateX(-50%); width: 180px; text-align: center; }
+.seat-left { top: 50%; left: 6px; transform: translateY(-50%); width: 100px; }
+.seat-right { top: 50%; right: 6px; transform: translateY(-50%); width: 100px; }
+.seat-bottom { bottom: 60px; left: 0; right: 0; }
+
+.seat-info { display: flex; align-items: center; gap: 5px; }
+.seat-top .seat-info { justify-content: center; flex-direction: column; gap: 2px; }
+.avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: linear-gradient(135deg, #f5c542, #c99a1f);
+  color: #5a3a00; font-weight: bold; font-size: 14px;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid #fff2c0;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.avatar.me { background: linear-gradient(135deg, #6ec1ff, #2a7fd4); color: #fff; }
+.seat-meta { text-align: left; }
+.seat-top .seat-meta { text-align: center; }
+.seat-name { font-size: 12px; font-weight: bold; }
+.seat-stats { font-size: 10px; color: #c8e6d4; }
+
+.played-area {
+  min-height: 50px; margin-top: 3px;
+  display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; align-items: center;
+}
+
+/* 中央 */
+.table-center {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  text-align: center; width: 220px;
+}
+.bottom-cards { display: flex; justify-content: center; gap: 2px; margin-bottom: 6px; min-height: 36px; }
+.center-message {
+  font-size: 14px; color: #ffe9a8; font-weight: bold;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  min-height: 22px;
+}
+.hint-bar { font-size: 11px; color: #c8e6d4; margin-top: 4px; min-height: 16px; }
+
+/* 自家手牌 */
+.hand-area {
+  display: flex; justify-content: center; align-items: flex-end;
+  min-height: 90px; padding: 0 6px;
+  position: relative;
+}
+.bottom-info { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; padding-left: 6px; }
+
+/* ===== 扑克牌（精美版） ===== */
+.card {
+  width: var(--card-w); height: var(--card-h);
+  background: linear-gradient(180deg, #ffffff 0%, #f5f5f5 100%);
+  border-radius: var(--card-radius);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 2px 3px;
+  font-weight: bold;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.4), inset 0 0 0 1px #ddd;
+  position: relative;
+  transition: transform 0.15s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.card.red { color: var(--red); }
+.card.black { color: var(--black); }
+.card .rank { font-size: 13px; line-height: 1; }
+.card .suit { font-size: 10px; line-height: 1; }
+.card .big-joker { color: var(--red); font-size: 10px; writing-mode: vertical-lr; font-weight: bold; }
+.card .small-joker { color: #555; font-size: 10px; writing-mode: vertical-lr; font-weight: bold; }
+
+.card.back {
+  background: repeating-linear-gradient(45deg, #2a7fd4, #2a7fd4 5px, #1a5fa8 5px, #1a5fa8 10px);
+  display: flex; align-items: center; justify-content: center;
+}
+.card.back::after { content: "♦"; color: rgba(255,255,255,0.4); font-size: 20px; }
+
+/* 手牌叠放 */
+.hand-area .card { margin-left: -24px; }
+.hand-area .card:first-child { margin-left: 0; }
+.hand-area .card.selected { transform: translateY(-14px); box-shadow: 0 4px 8px rgba(0,0,0,0.5), 0 0 0 2px var(--gold); }
+.hand-area .card:hover { transform: translateY(-5px); }
+.hand-area .card.selected:hover { transform: translateY(-14px); }
+
+/* 桌面上的牌 */
+.played-area .card { width: 36px; height: 52px; }
+.played-area .card .rank { font-size: 10px; }
+.played-area .card .suit { font-size: 8px; }
+
+.bottom-cards .card { width: 30px; height: 42px; }
+.bottom-cards .card .rank { font-size: 9px; }
+.bottom-cards .card .suit { font-size: 7px; }
+
+/* 出牌动画 */
+@keyframes playIn {
+  from { opacity: 0; transform: scale(0.5) translateY(-20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.card.playing { animation: playIn 0.3s ease; }
+
+/* ===== 底部操作栏 ===== */
+#actionbar {
+  height: 56px;
+  background: linear-gradient(0deg, #0a4a2c, #083d25);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 10px;
+  box-shadow: 0 -2px 8px rgba(0,0,0,0.4);
+  z-index: 10;
+}
+.action-left, .action-right { display: flex; gap: 6px; }
+.act-btn {
+  background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25);
+  color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 13px;
+  cursor: pointer;
+}
+.act-btn:active { background: rgba(255,255,255,0.3); }
+.act-btn.primary {
+  background: linear-gradient(180deg, #f5c542, #d4a520);
+  color: #5a3a00; border: none; font-weight: bold;
+}
+.act-btn.primary.big { padding: 9px 24px; font-size: 15px; border-radius: 18px; }
+.act-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ===== 弹窗 ===== */
+.modal-mask {
+  position: absolute; inset: 0;
+  background: rgba(0,0,0,0.65);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+}
+.modal-mask.hidden { display: none; }
+.modal {
+  width: 88%; max-width: 400px; max-height: 80%;
+  background: #fff; color: #333; border-radius: 12px;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+.modal-title {
+  padding: 12px; font-size: 15px; font-weight: bold;
+  background: linear-gradient(180deg, #13804c, #0d6b3f); color: #fff;
+}
+.modal-body { padding: 12px; overflow-y: auto; font-size: 12px; line-height: 1.6; }
+.modal-body h4 { margin: 8px 0 3px; color: #0d6b3f; }
+.modal-actions { padding: 8px; display: flex; justify-content: flex-end; gap: 6px; border-top: 1px solid #eee; }
+.modal-actions .act-btn { background: #0d6b3f; color: #fff; }
+
+/* ===== Toast ===== */
+.toast {
+  position: absolute; top: 56px; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,0.8); color: #fff;
+  padding: 6px 14px; border-radius: 16px; font-size: 13px;
+  z-index: 200;
+}
+.toast.hidden { display: none; }
+
+/* ===== 记牌器（半透明条） ===== */
+.counter-strip {
+  position: absolute; top: 46px; left: 6px;
+  background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+  border-radius: 6px; padding: 4px 6px;
+  font-size: 10px; color: #fff;
+  max-width: 140px;
+  z-index: 5;
+  cursor: pointer;
+}
+.counter-strip .cs-row { display: flex; gap: 4px; line-height: 1.4; }
+.counter-strip .cs-label { color: var(--gold); min-width: 28px; }
+.counter-strip .cs-cell { min-width: 14px; text-align: center; }
+.counter-strip .cs-cell.zero { opacity: 0.3; }
+
+/* ===== 横屏布局 ===== */
+@media (orientation: landscape) {
+  .seat-top { top: 6px; left: 20px; transform: none; width: 200px; text-align: left; }
+  .seat-left { top: 50%; left: 20px; transform: translateY(-50%); width: 120px; }
+  .seat-right { top: 50%; right: 20px; transform: translateY(-50%); width: 120px; }
+  .seat-bottom { bottom: 60px; left: 0; right: 0; }
+  .table-center { width: 260px; }
+  :root { --card-w: 38px; --card-h: 54px; }
+  .hand-area .card { margin-left: -22px; }
+}
+
+/* 等待出牌脉冲 */
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 197, 66, 0.7); }
+  50% { box-shadow: 0 0 0 8px rgba(245, 197, 66, 0); }
+}
+.seat.turning .avatar { animation: pulse 1.2s infinite; }
