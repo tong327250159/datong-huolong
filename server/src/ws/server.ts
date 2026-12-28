@@ -36,6 +36,7 @@ export interface Runtime {
 export function createRuntime(config: AppConfig, logger: Logger, db: Db): Runtime {
   const rooms = new RoomManager({ config, logger, db });
   rooms.restore();
+  rooms.ensurePublicRooms(config.publicRooms);
   return { config, logger, db, rooms };
 }
 
@@ -137,6 +138,8 @@ export async function startServer(runtime: Runtime): Promise<ServerHandle> {
       const body = JSON.stringify({
         ok: true,
         rooms: rooms.roomCount,
+        publicRooms: rooms.publicRoomSummaries().length,
+        publicWaiting: rooms.publicRoomSummaries().filter((r) => r.joinable).length,
         uptimeMs: Date.now() - startedAt,
         tls: config.tls !== null,
       });

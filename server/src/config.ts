@@ -42,6 +42,8 @@ export interface AppConfig {
   limits: LimitsConfig;
   room: RoomConfig;
   maxFrameBytes: number;
+  /** 0.14.0 自由联机：预置公共牌桌数量（默认 10） */
+  publicRooms: number;
 }
 
 function readInt(raw: string | undefined, fallback: number): number {
@@ -83,9 +85,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     tokenTtlHours: readInt(env.TOKEN_TTL_HOURS, 72),
     // 0.23.0 起默认 64KB：局内语音单帧 base64（最长 10 秒 AMR-NB 约 20KB）需要更大的 WS 帧上限
     maxFrameBytes: readInt(env.MAX_FRAME_BYTES, 65536),
+    publicRooms: readInt(env.PUBLIC_ROOMS, 10),
     limits: {
       maxConnectionsPerIp: readInt(env.MAX_CONN_PER_IP, 8),
-      framesPerSecondPerSocket: readInt(env.FRAMES_PER_SEC, 20),
+      // 0.14.0 实时连麦每 40ms 一帧（约 25 帧/秒），叠加对局/心跳帧，默认放宽到 45
+      framesPerSecondPerSocket: readInt(env.FRAMES_PER_SEC, 45),
       createRoomPerMinutePerIp: readInt(env.CREATE_ROOM_PER_MIN, 5),
       joinAttemptsPerMinute: readInt(env.JOIN_ATTEMPT_PER_MIN, 10),
       passwordFailThreshold: readInt(env.PASSWORD_FAIL_THRESHOLD, 5),

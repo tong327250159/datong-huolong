@@ -1,10 +1,14 @@
 package com.datong.huolong.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.datong.huolong.data.GameStore
 import com.datong.huolong.data.RoomState
 import com.datong.huolong.data.SeatView
@@ -89,9 +94,41 @@ private fun WaitingRoomScreen(state: UiState, store: GameStore) {
     val emptySeats = 4 - room.seats.count { it.occupied }
     var showRules by remember { mutableStateOf(false) }
     var inviteText by remember { mutableStateOf<String?>(null) }
+    var pendingLiveVoice by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
-    val inviteBody = remember(room.roomCode, state.roomPassword, state.serverUrl) {
-        buildInviteText(room.roomCode, state.roomPassword, state.serverUrl)
+    val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            if (store.setLiveVoiceEnabled(true)) {
+                store.postNotice("实时连麦已开启：同桌 4 人可同时说话，牌桌操作条点「连麦」可静音")
+            } else {
+                store.postNotice("无法启动麦克风，实时连麦未开启；请检查是否被其他应用占用")
+            }
+        } else {
+            store.postNotice("未授予麦克风权限，实时连麦不可用；可在系统设置中为本应用开启麦克风权限")
+        }
+        pendingLiveVoice = false
+    }
+    val toggleLiveVoice: () -> Unit = {
+        if (state.liveVoiceEnabled) {
+            store.setLiveVoiceEnabled(false)
+            store.postNotice("实时连麦已关闭（按住说话语音消息仍可使用）")
+        } else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (store.setLiveVoiceEnabled(true)) {
+                store.postNotice("实时连麦已开启：同桌 4 人可同时说话，牌桌操作条点「连麦」可静音")
+            } else {
+                store.postNotice("无法启动麦克风，实时连麦未开启；请检查是否被其他应用占用")
+            }
+        } else {
+            pendingLiveVoice = true
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val inviteBody = remember(room.roomCode, state.roomPassword, state.serverUrl, room.isPublic, room.publicName) {
+        if (room.isPublic) {
+            "来「大同攉龙」自由联机！\n公共牌桌：${room.publicName.ifBlank { "自由牌桌" }}（桌号 ${room.roomCode}）\n免密码：打开大厅找到「自由联机 · 公共牌桌」里的同名牌桌，点一下直接上桌。\n服务器：${state.serverUrl.ifBlank { "wss://123.57.244.99:8080" }}"
+        } else {
+            buildInviteText(room.roomCode, state.roomPassword, state.serverUrl)
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -111,7 +148,7 @@ private fun WaitingRoomScreen(state: UiState, store: GameStore) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            "房间码 ${room.roomCode}",
+                            if (room.isPublic) room.publicName.ifBlank { "自由牌桌" } else "房间码 ${room.roomCode}",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
                             fontFamily = FontFamily.Serif,
@@ -120,10 +157,14 @@ private fun WaitingRoomScreen(state: UiState, store: GameStore) {
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { copyRoomCode(ctx, room.roomCode) },
                         )
-                        MiniBadge("${phaseText(room.phase)} · 第${room.roundNo}局", HuolongPalette.GoldBright)
+                        MiniBadge(
+                            if (room.isPublic) "自由联机 · ${room.roomCode}" else "${phaseText(room.phase)} · 第${room.roundNo}局",
+                            HuolongPalette.GoldBright,
+                        )
                     }
                     Text(
-                        "好友加入时填这个房间码（点房间码可复制）",
+                        if (room.isPublic) "公共牌桌 · 免密码 · 同桌 4 人可在等待页/牌桌直接实时连麦"
+                        else "好友加入时填这个房间码（点房间码可复制）",
                         fontSize = 10.5.sp,
                         color = HuolongPalette.OnBackdropMuted,
                     )
@@ -146,6 +187,14 @@ private fun WaitingRoomScreen(state: UiState, store: GameStore) {
 
             Spacer(Modifier.height(4.dp))
             RuleModeBar(room, amHost, store)
+            Spacer(Modifier.height(4.dp))
+            LiveVoiceBar(
+                enabled = state.liveVoiceEnabled,
+                liveCount = room.liveSeats.size,
+                muted = state.liveMuted,
+                onToggle = toggleLiveVoice,
+                onMuteToggle = { store.setLiveMuted(!state.liveMuted) },
+            )
 
             if (room.phase == "FINISHED") {
                 val s = state.settlement
@@ -244,10 +293,12 @@ private fun WaitingRoomScreen(state: UiState, store: GameStore) {
                                     color = HuolongPalette.Muted,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(
-                                    onClick = { store.dissolve() },
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                ) { Text("解散房间", fontSize = 11.sp, color = Color(0xFFFFB4AB)) }
+                                if (!room.isPublic) {
+                                    TextButton(
+                                        onClick = { store.dissolve() },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                    ) { Text("解散房间", fontSize = 11.sp, color = Color(0xFFFFB4AB)) }
+                                }
                             }
                         } else {
                             Spacer(Modifier.height(4.dp))
@@ -354,6 +405,42 @@ private fun RuleModeBar(room: RoomState, amHost: Boolean, store: GameStore) {
                 amHost -> "开局后不可切换"
                 else -> "由房主选择"
             },
+            fontSize = 9.5.sp,
+            color = HuolongPalette.OnBackdropMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 0.24.0 等待页实时连麦开关：4 人同时说话，进牌桌后继续连麦 */
+@Composable
+private fun LiveVoiceBar(
+    enabled: Boolean,
+    liveCount: Int,
+    muted: Boolean,
+    onToggle: () -> Unit,
+    onMuteToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("实时连麦", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = HuolongPalette.OnBackdropAccent)
+        ModeChip(
+            label = if (enabled) "已开 · ${liveCount} 人在麦" else "关",
+            selected = enabled,
+            enabled = true,
+            onClick = onToggle,
+        )
+        if (enabled) {
+            ModeChip(if (muted) "静音中" else "可发言", selected = !muted, enabled = true, onClick = onMuteToggle)
+        }
+        Text(
+            if (enabled) "4 人同时说话 · 免提外放；按住说话语音消息仍保留"
+            else "点击开启，和同桌 4 人实时连麦（关着也可用牌桌「语音」发语音消息）",
             fontSize = 9.5.sp,
             color = HuolongPalette.OnBackdropMuted,
             maxLines = 1,
@@ -477,6 +564,7 @@ private fun SeatCard(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (seat?.isHost == true) MiniBadge("房主", HuolongPalette.GoldBright)
+                    if (seat != null && seat.seat in room.liveSeats) MiniBadge("连麦", HuolongPalette.HintBright)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

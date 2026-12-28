@@ -1,6 +1,6 @@
 {
   "name": "datong-huolong-server",
-  "version": "0.13.0",
+  "version": "0.14.1",
   "private": true,
   "description": "大同攉龙 熟人联机 - 云端权威服务端（阶段1：房间与连接层）",
   "main": "dist/index.js",

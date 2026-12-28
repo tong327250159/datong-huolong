@@ -288,16 +288,32 @@ fun GameTableScreen(state: UiState, store: GameStore) {
     val voiceRecorder = remember { VoiceChatRecorder(ctx) }
     val voicePlayer = remember { VoiceChatPlayer(ctx) }
     var pendingVoiceEnable by remember { mutableStateOf(false) }
+    var pendingLiveVoice by remember { mutableStateOf(false) }
     val micPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            if (pendingVoiceEnable) {
-                pendingVoiceEnable = false
-                store.setVoiceChatEnabled(true)
-                store.postNotice("局内语音已开启：牌桌按住「语音」键说话，松开发送")
+            when {
+                pendingLiveVoice -> {
+                    pendingLiveVoice = false
+                    if (store.setLiveVoiceEnabled(true)) {
+                        store.postNotice("实时连麦已开启：同桌 4 人可同时说话，点操作条「连麦」可静音")
+                    } else {
+                        store.postNotice("无法启动麦克风，实时连麦未开启；请检查是否被其他应用占用")
+                    }
+                }
+                pendingVoiceEnable -> {
+                    pendingVoiceEnable = false
+                    store.setVoiceChatEnabled(true)
+                    store.postNotice("局内语音已开启：牌桌按住「语音」键说话，松开发送")
+                }
             }
         } else {
+            val wasLive = pendingLiveVoice
             pendingVoiceEnable = false
-            store.postNotice("未授予麦克风权限，局内语音不可用；可在系统设置中为本应用开启麦克风权限")
+            pendingLiveVoice = false
+            store.postNotice(
+                if (wasLive) "未授予麦克风权限，实时连麦不可用；可在系统设置中为本应用开启麦克风权限"
+                else "未授予麦克风权限，局内语音不可用；可在系统设置中为本应用开启麦克风权限",
+            )
         }
     }
     val hasMicPermission: () -> Boolean = {
@@ -310,6 +326,7 @@ fun GameTableScreen(state: UiState, store: GameStore) {
     val toggleVoiceChat: () -> Unit = {
         if (state.voiceChatEnabled) {
             store.setVoiceChatEnabled(false)
+            store.setLivePaused(false)
             voiceRecorder.cancel()
             recordingVoice = false
             voicePlayer.stop()
@@ -322,9 +339,26 @@ fun GameTableScreen(state: UiState, store: GameStore) {
             requestMicForVoice(true)
         }
     }
+    // 0.24.0 四人实时连麦开关：与按住说话语音消息并存
+    val toggleLiveVoice: () -> Unit = {
+        if (state.liveVoiceEnabled) {
+            store.setLiveVoiceEnabled(false)
+            store.postNotice("实时连麦已关闭（按住说话语音消息仍可使用）")
+        } else if (hasMicPermission()) {
+            if (store.setLiveVoiceEnabled(true)) {
+                store.postNotice("实时连麦已开启：同桌 4 人可同时说话，点操作条「连麦」可静音")
+            } else {
+                store.postNotice("无法启动麦克风，实时连麦未开启；请检查是否被其他应用占用")
+            }
+        } else {
+            pendingLiveVoice = true
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     val finishVoiceRecording: (Boolean) -> Unit = { send ->
         if (recordingVoice) {
             recordingVoice = false
+            store.setLivePaused(false)
             if (send) {
                 val res = voiceRecorder.stop()
                 if (res == null || res.durationMs < 450) {
@@ -346,9 +380,12 @@ fun GameTableScreen(state: UiState, store: GameStore) {
         } else if (!recordingVoice) {
             voicePlayer.stop()
             voicePlaying = null
+            // 按住说话期间暂停实时连麦采集，松手即恢复（仍能听牌友连麦）
+            store.setLivePaused(true)
             if (voiceRecorder.start()) {
                 recordingVoice = true
             } else {
+                store.setLivePaused(false)
                 store.postNotice("无法启动麦克风，请检查是否被其他应用占用")
             }
         }
@@ -374,23 +411,35 @@ fun GameTableScreen(state: UiState, store: GameStore) {
             voicePlayer.stop()
             voicePlaying = null
             voiceRecorder.cancel()
+            store.setLivePaused(false)
             recordingVoice = false
         }
     }
     DisposableEffect(Unit) {
         onDispose {
+            store.setLivePaused(false)
             voiceRecorder.cancel()
             voicePlayer.release()
         }
     }
     val voiceBar: @Composable () -> Unit = {
-        if (state.voiceChatEnabled) {
-            VoiceMicButton(
-                recording = recordingVoice,
-                onPressStart = startVoiceRecording,
-                onRelease = { finishVoiceRecording(true) },
-                onCancel = { finishVoiceRecording(false) },
-            )
+        if (state.liveVoiceEnabled || state.voiceChatEnabled) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (state.liveVoiceEnabled) {
+                    LiveVoiceChip(muted = state.liveMuted) { store.setLiveMuted(!state.liveMuted) }
+                }
+                if (state.voiceChatEnabled) {
+                    VoiceMicButton(
+                        recording = recordingVoice,
+                        onPressStart = startVoiceRecording,
+                        onRelease = { finishVoiceRecording(true) },
+                        onCancel = { finishVoiceRecording(false) },
+                    )
+                }
+            }
         }
     }
     val onToggle: (Card) -> Unit = { card ->
@@ -732,7 +781,7 @@ fun GameTableScreen(state: UiState, store: GameStore) {
                 ) { NoticeBar(n) { store.clearNotice() } }
             }
         }
-        if (phase != "SETTLING" && (recordingVoice || voicePlaying != null)) {
+        if (phase != "SETTLING" && (recordingVoice || voicePlaying != null || state.liveVoiceEnabled)) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -742,6 +791,11 @@ fun GameTableScreen(state: UiState, store: GameStore) {
                 VoiceStatusPill(
                     recording = recordingVoice,
                     playingText = voicePlaying?.let { "${it.nick} · ${"%.1f".format(it.durationMs / 1000f)} 秒" },
+                    liveText = if (state.liveVoiceEnabled) {
+                        "实时连麦 ${room.liveSeats.size}/4" + (if (state.liveMuted) " · 你已静音" else " · 可发言")
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -763,6 +817,10 @@ fun GameTableScreen(state: UiState, store: GameStore) {
             onToggleVoice = {
                 showMenu = false
                 toggleVoiceChat()
+            },
+            onToggleLiveVoice = {
+                showMenu = false
+                toggleLiveVoice()
             },
             onToggleAuto = {
                 showMenu = false
@@ -797,8 +855,9 @@ fun GameTableScreen(state: UiState, store: GameStore) {
             SettingsToggleRow("游戏音效", state.sfxEnabled) { store.setSfx(!state.sfxEnabled) }
             SettingsToggleRow("语音播报", state.voiceEnabled) { store.setVoice(!state.voiceEnabled) }
             SettingsToggleRow("局内语音对话（按住说话）", state.voiceChatEnabled) { toggleVoiceChat() }
+            SettingsToggleRow("实时连麦（4 人同时说话）", state.liveVoiceEnabled) { toggleLiveVoice() }
             Text(
-                "局内语音默认关闭。开启并授权麦克风后，牌桌操作条出现「语音」键：按住说话、松开发送（最长 10 秒），其他已开启的牌友会自动播放；关闭后不显示说话键也不自动播放。",
+                "两个语音功能可同时开启：①「按住说话」发语音消息（最长 10 秒，其他已开启的牌友自动播放）；②「实时连麦」像免提电话会议，同桌最多 4 人同时说话，牌桌操作条出现绿色「连麦」键，点一下可本地静音；按住说话时会自动暂停连麦采集，松手恢复。两项默认关闭。",
                 fontSize = 10.5.sp,
                 lineHeight = 14.sp,
                 color = HuolongPalette.Muted,
@@ -1263,6 +1322,7 @@ private fun GameMenuDialog(
     onCounter: () -> Unit,
     onLeave: () -> Unit,
     onToggleVoice: () -> Unit,
+    onToggleLiveVoice: () -> Unit,
     onToggleAuto: () -> Unit,
 ) {
     val myAuto = room.seat(room.mySeat)?.autoPlay == true
@@ -1334,11 +1394,20 @@ private fun GameMenuDialog(
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MenuCell(
-                            if (state.voiceChatEnabled) "局内语音·开" else "局内语音·关",
+                            if (state.voiceChatEnabled) "语音消息·开" else "语音消息·关",
                             Modifier.weight(1f),
                             active = state.voiceChatEnabled,
                             onClick = onToggleVoice,
                         )
+                        MenuCell(
+                            if (state.liveVoiceEnabled) "实时连麦·开" else "实时连麦·关",
+                            Modifier.weight(1f),
+                            active = state.liveVoiceEnabled,
+                            onClick = onToggleLiveVoice,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         MenuCell("离开房间", Modifier.weight(1f), accent = true, onClick = onLeave)
                     }
                 }
@@ -3110,9 +3179,52 @@ private fun VoiceMicButton(
     }
 }
 
+/** 0.24.0 实时连麦圆钮：绿色=可发言，灰色=已本地静音；点一下切换静音（仍能听牌友） */
 @Composable
-private fun VoiceStatusPill(recording: Boolean, playingText: String?) {
+private fun LiveVoiceChip(muted: Boolean, size: Dp = 36.dp, onClick: () -> Unit) {
+    val shape = CircleShape
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                if (muted) {
+                    Brush.verticalGradient(listOf(HuolongPalette.Panel, HuolongPalette.PanelDeep))
+                } else {
+                    Brush.verticalGradient(listOf(HuolongPalette.HintBright, HuolongPalette.Hint, HuolongPalette.HintDeep))
+                },
+            )
+            .border(
+                if (muted) 1.1.dp else 1.8.dp,
+                if (muted) HuolongPalette.PanelBorder else HuolongPalette.OnHint.copy(alpha = 0.85f),
+                shape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (muted) "静音" else "连麦",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (muted) HuolongPalette.Muted else HuolongPalette.OnHint,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun VoiceStatusPill(recording: Boolean, playingText: String?, liveText: String? = null) {
     val shape = RoundedCornerShape(50)
+    val dotColor = when {
+        recording -> HuolongPalette.Red
+        playingText != null -> HuolongPalette.ActionBright
+        else -> HuolongPalette.HintBright
+    }
+    val text = when {
+        recording -> "正在录音 · 松开发送（最长 10 秒）"
+        playingText != null -> "正在播放 ${playingText}"
+        else -> liveText ?: ""
+    }
     Row(
         modifier = Modifier
             .clip(shape)
@@ -3126,10 +3238,10 @@ private fun VoiceStatusPill(recording: Boolean, playingText: String?) {
             Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(if (recording) HuolongPalette.Red else HuolongPalette.ActionBright),
+                .background(dotColor),
         )
         Text(
-            text = if (recording) "正在录音 · 松开发送（最长 10 秒）" else "正在播放 ${playingText ?: "语音"}",
+            text = text,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = HuolongPalette.GoldBright,

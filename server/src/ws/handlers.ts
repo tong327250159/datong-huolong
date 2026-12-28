@@ -68,6 +68,12 @@ export function handleFrame(ctx: HandlerContext, conn: ClientConn, env: Envelope
     case 'room.join':
       onRoomJoin(ctx, conn, env);
       return;
+    case 'room.publicList':
+      ctx.sendDirect(conn, 'lobby.publicRooms', { rooms: ctx.rooms.publicRoomSummaries() });
+      return;
+    case 'room.joinPublic':
+      onRoomJoinPublic(ctx, conn, env);
+      return;
     case 'room.ready':
       onRoomReady(ctx, conn, env);
       return;
@@ -141,6 +147,18 @@ export function handleFrame(ctx: HandlerContext, conn: ClientConn, env: Envelope
         const data = typeof env.data.data === 'string' ? env.data.data : '';
         const duration = typeof env.data.durationMs === 'number' ? env.data.durationMs : Number(env.data.durationMs);
         room.voice(seat, mime, data, duration);
+      });
+      return;
+    case 'voice.live.join':
+      withRoom(ctx, conn, (room, seat) => room.joinLive(seat));
+      return;
+    case 'voice.live.leave':
+      withRoom(ctx, conn, (room, seat) => room.leaveLive(seat));
+      return;
+    case 'voice.live.frame':
+      withRoom(ctx, conn, (room, seat) => {
+        const pcm = typeof env.data.pcm === 'string' ? env.data.pcm : '';
+        room.liveFrame(seat, pcm);
       });
       return;
     case 'game.declare':
@@ -289,6 +307,27 @@ function onRoomJoin(ctx: HandlerContext, conn: ClientConn, env: Envelope<Incomin
   room.broadcastState();
 }
 
+/** 0.14.0 自由联机：无密码加入公共牌桌 */
+function onRoomJoinPublic(ctx: HandlerContext, conn: ClientConn, env: Envelope<IncomingData>): void {
+  requireNoRoom(ctx, conn);
+  const code = requireString(env.data, 'roomCode', { min: 4, max: 8 }).toUpperCase();
+  const nickname = sanitizeNickname(requireString(env.data, 'nickname', { min: 1, max: 32 }));
+  if (!ctx.joinLimiter.hit(conn.ip)) {
+    throw new AppError('ERR_RATE_LIMIT', 'too many join attempts');
+  }
+  const { room, player, token } = ctx.rooms.joinPublicRoom(code, nickname);
+  conn.playerId = player.playerId;
+  ctx.attach(conn, room, player.seat);
+  ctx.sendDirect(conn, 'session.issued', {
+    token,
+    playerId: player.playerId,
+    seat: player.seat,
+    roomCode: room.code,
+    expiresInHours: ctx.config.tokenTtlHours,
+  });
+  room.broadcastState();
+}
+
 function onRoomReady(ctx: HandlerContext, conn: ClientConn, env: Envelope<IncomingData>): void {
   const ready = requireBoolean(env.data, 'ready');
   withRoom(ctx, conn, (room, seat) => room.setReady(seat, ready));
@@ -321,9 +360,13 @@ function onRoomLeave(ctx: HandlerContext, conn: ClientConn): void {
     }
     room.removePlayer(seat);
     ctx.detach(conn);
-    // 只剩机器人也算空房：直接销毁，避免机器人房占着房间码
+    // 只剩机器人也算空房：公共牌桌清空复位复用，私人房直接销毁
     if (room.playerCount === 0 || !room.hasHumanPlayers()) {
-      ctx.rooms.destroyRoom(room.code);
+      if (room.isPublic) {
+        room.resetEmpty();
+      } else {
+        ctx.rooms.destroyRoom(room.code);
+      }
     } else {
       room.broadcastState();
     }

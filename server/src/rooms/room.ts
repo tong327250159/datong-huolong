@@ -46,6 +46,9 @@ const IN_ROUND: ReadonlySet<RoomPhase> = new Set<RoomPhase>([
 /** 结算页等玩家点「准备」的最长停留：超过 5 分钟无人再点准备就收回等待室，避免房间被永久占住 */
 const SETTLING_IDLE_TIMEOUT_MS = 300_000;
 
+/** 0.14.1 公共牌桌断线让座宽限：等待/结算阶段掉线超过 45 秒即移出，避免僵尸座位把 10 张公共桌占满 */
+const PUBLIC_OFFLINE_GRACE_MS = 45_000;
+
 /** 0.16.0 结算页「准备」宽限：到点仍未准备的在线座位自动准备，避免一人发呆全桌死等 */
 const DEFAULT_SETTLING_READY_TIMEOUT_MS = 20_000;
 /** 0.16.0 房主开启「自动续局」后，结算页停留多久自动开下一局 */
@@ -80,6 +83,9 @@ export interface RoomSnapshot {
   autoNext?: boolean;
   /** 0.20.0 房主选择的玩法：standard = 原规则；fast = 速升规则（旧快照缺省按 fast 兼容） */
   ruleMode?: RuleMode;
+  /** 0.14.0 公共牌桌：无密码、不可解散、空桌后自动重置复用 */
+  public?: boolean;
+  publicName?: string;
 }
 
 export interface RoomDeps {
@@ -165,6 +171,11 @@ export interface RoomStateView {
   readyDeadline: number | null;
   /** 0.16.0 开启自动续局时下一局自动开始的时间戳（毫秒） */
   autoNextDeadline: number | null;
+  /** 0.14.0 公共牌桌标记与名称 */
+  public: boolean;
+  publicName?: string;
+  /** 0.14.0 当前正在实时连麦的座位 */
+  liveSeats: Seat[];
   [key: string]: unknown;
 }
 
@@ -198,6 +209,17 @@ export class Room {
   /** 0.23.0 局内语音限速：最近 30 秒内的成功发送时间戳 */
   private readonly voiceTimes: number[] = [];
 
+  /** 0.14.0 实时连麦：当前加入连麦的座位（仅内存，不落库） */
+  private readonly liveSeats = new Set<Seat>();
+
+  /** 0.14.0 实时连麦：每座位最近 1 秒的 PCM 帧时间戳，防刷屏 */
+  private readonly liveFrameTimes = new Map<Seat, number[]>();
+
+  /** 0.14.0 是否为公共牌桌 */
+  private readonly publicValue: boolean;
+
+  private readonly publicNameValue: string | undefined;
+
   /** 0.16.0 房主「自动续局」开关（随房间快照持久化） */
   private autoNextValue = false;
 
@@ -228,9 +250,12 @@ export class Room {
     code: string,
     passwordHash: string,
     snapshot?: RoomSnapshot,
+    options?: { public?: boolean; publicName?: string },
   ) {
     this.code = code;
     this.passwordHash = passwordHash;
+    this.publicValue = snapshot?.public === true || options?.public === true;
+    this.publicNameValue = options?.publicName ?? snapshot?.publicName;
     const now = deps.now();
     this.createdAt = snapshot?.createdAt ?? now;
     this.updatedAt = snapshot?.updatedAt ?? now;
@@ -284,6 +309,8 @@ export class Room {
       match: this.match,
       autoNext: this.autoNextValue,
       ruleMode: this.ruleModeValue,
+      public: this.publicValue,
+      ...(this.publicNameValue ? { publicName: this.publicNameValue } : {}),
     };
     return {
       code: this.code,
@@ -320,6 +347,45 @@ export class Room {
 
   get isFull(): boolean {
     return this.players.size >= this.deps.maxPlayers;
+  }
+
+  get isPublic(): boolean {
+    return this.publicValue;
+  }
+
+  get publicName(): string {
+    return this.publicNameValue ?? '自由牌桌';
+  }
+
+  get humanPlayerCount(): number {
+    let count = 0;
+    for (const player of this.players.values()) {
+      if (player.isBot !== true) count += 1;
+    }
+    return count;
+  }
+
+  /** 0.14.0 空公共牌桌重置：清空玩家/连麦/对局，保留房号和公共标记供下一桌复用 */
+  resetEmpty(): void {
+    if (!this.publicValue) {
+      throw new AppError('ERR_ROOM_STATE', 'not a public room');
+    }
+    this.clearSettlingTimers();
+    this.round?.dispose();
+    this.round = undefined;
+    this.players.clear();
+    this.senders.clear();
+    this.autoPlaySeats.clear();
+    this.awayAutoSeats.clear();
+    this.liveSeats.clear();
+    this.liveFrameTimes.clear();
+    this.voiceTimes.length = 0;
+    this.phaseValue = 'WAITING';
+    this.hostSeatValue = 0;
+    this.roundValue = 0;
+    this.abortNotice = undefined;
+    this.updatedAt = this.deps.now();
+    this.persist();
   }
 
   get matchState(): MatchState {
@@ -403,10 +469,18 @@ export class Room {
     this.players.delete(seat);
     this.senders.delete(seat);
     this.autoPlaySeats.delete(seat);
+    this.awayAutoSeats.delete(seat);
+    this.liveSeats.delete(seat);
+    this.liveFrameTimes.delete(seat);
     this.deps.logger.info('room.player.left', { roomCode: this.code, seat });
 
     if (this.players.size === 0) {
       this.abortRound('empty');
+      if (this.publicValue) {
+        // 公共牌桌不销毁：清空后回到等待态，后续玩家可继续自由加入
+        this.resetEmpty();
+        return;
+      }
       this.phaseValue = 'DISSOLVED';
       this.touch();
       return;
@@ -575,6 +649,9 @@ export class Room {
 
   dissolve(bySeat: Seat): void {
     this.requireHost(bySeat);
+    if (this.publicValue) {
+      throw new AppError('ERR_ROOM_STATE', 'public room cannot be dissolved');
+    }
     if (this.phaseValue === 'DISSOLVED') return;
     this.abortRound('dissolved');
     this.phaseValue = 'DISSOLVED';
@@ -705,6 +782,70 @@ export class Room {
     this.touch();
   }
 
+  // ---------------------------------------------------------------- 0.14.0 实时连麦（4 人 PCM 流中继）
+
+  /** 加入实时连麦：广播 room.state 让同桌看到连麦人数；重复加入幂等 */
+  joinLive(seat: Seat): void {
+    this.requirePlayer(seat);
+    if (this.phaseValue === 'DISSOLVED') {
+      throw new AppError('ERR_ROOM_STATE', 'room is dissolved');
+    }
+    if (this.liveSeats.has(seat)) return;
+    if (this.liveSeats.size >= this.deps.maxPlayers) {
+      throw new AppError('ERR_ROOM_FULL', 'live voice is full');
+    }
+    this.liveSeats.add(seat);
+    this.broadcastState();
+  }
+
+  /** 退出实时连麦（关闭开关/离开/断线时调用） */
+  leaveLive(seat: Seat): void {
+    if (!this.liveSeats.delete(seat)) return;
+    this.liveFrameTimes.delete(seat);
+    if (this.phaseValue !== 'DISSOLVED') this.broadcastState();
+  }
+
+  get liveVoiceSeats(): Seat[] {
+    return [...this.liveSeats].sort((a, b) => a - b);
+  }
+
+  /**
+   * 转发一帧 8kHz 单声道 PCM16（每帧建议 40ms = 640 字节，base64 后约 856 字符）。
+   * 只转发给同桌其他座位、不落库；每座位最多 30 帧/秒，防止刷爆服务器带宽。
+   */
+  liveFrame(seat: Seat, pcmRaw: string): void {
+    this.requirePlayer(seat);
+    if (this.phaseValue === 'DISSOLVED') {
+      throw new AppError('ERR_ROOM_STATE', 'room is dissolved');
+    }
+    if (!this.liveSeats.has(seat)) {
+      throw new AppError('ERR_ROOM_STATE', 'not in live voice');
+    }
+    if (
+      typeof pcmRaw !== 'string' ||
+      pcmRaw.length === 0 ||
+      pcmRaw.length > 2400 ||
+      pcmRaw.length % 4 !== 0 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(pcmRaw)
+    ) {
+      throw new AppError('ERR_BAD_REQUEST', 'invalid live voice frame');
+    }
+    const buf = Buffer.from(pcmRaw, 'base64');
+    if (buf.length < 160 || buf.length > 1280 || buf.length % 2 !== 0) {
+      throw new AppError('ERR_BAD_REQUEST', 'invalid live voice pcm');
+    }
+    const now = this.deps.now();
+    const times = this.liveFrameTimes.get(seat) ?? [];
+    while (times.length > 0 && now - times[0] > 1000) times.shift();
+    if (times.length >= 32) {
+      throw new AppError('ERR_RATE_LIMIT', 'live voice too fast');
+    }
+    times.push(now);
+    this.liveFrameTimes.set(seat, times);
+    const nick = this.players.get(seat)?.nickname ?? `座位${seat}`;
+    this.broadcastExcept(seat, 'voice.live.frame', { seat, nick, pcm: pcmRaw, ts: now });
+  }
+
   declare(seat: Seat, cardIds: readonly string[]): void {
     const round = this.requireRound();
     round.onDeclare(seat, cardIds);
@@ -783,6 +924,8 @@ export class Room {
     if (!player) return;
     this.autoPlaySeats.add(seat);
     this.awayAutoSeats.delete(seat);
+    this.liveSeats.delete(seat);
+    this.liveFrameTimes.delete(seat);
     player.connected = false;
     this.broadcast('game.playerAuto', {
       seat,
@@ -935,6 +1078,19 @@ export class Room {
 
   /** 周期性巡检：整桌长时间没有任何成功动作就判死，避免僵尸局 */
   tick(): void {
+    // 0.14.1 公共牌桌不能永远留着掉线玩家：等待/整场结束后，离线超过宽限期就移出并把座位释放出来
+    if (this.publicValue && (this.phaseValue === 'WAITING' || this.phaseValue === 'FINISHED')) {
+      const now = this.deps.now();
+      const stale = this.listPlayers().filter(
+        (p) => p.isBot !== true && !p.connected && now - p.lastSeen > PUBLIC_OFFLINE_GRACE_MS,
+      );
+      if (stale.length > 0) {
+        for (const p of stale) {
+          if (this.players.has(p.seat)) this.removePlayer(p.seat);
+        }
+        if (this.players.size > 0) this.broadcastState();
+      }
+    }
     if (!this.round) return;
     // 结算页等玩家点「准备」不算卡死；超时太久（SETTLING_IDLE_TIMEOUT_MS）才收回等待室，避免房间被永久占住
     if (this.phaseValue === 'SETTLING') {
@@ -1070,6 +1226,8 @@ export class Room {
     this.awayAutoSeats.clear();
     this.round?.dispose();
     this.round = undefined;
+    this.liveSeats.clear();
+    this.liveFrameTimes.clear();
     this.senders.clear();
   }
 
@@ -1124,6 +1282,8 @@ export class Room {
     if (!player) return;
     player.connected = false;
     player.lastSeen = this.deps.now();
+    this.liveSeats.delete(seat);
+    this.liveFrameTimes.delete(seat);
     this.touch();
     this.broadcastState();
   }
@@ -1189,6 +1349,9 @@ export class Room {
       autoNext: this.autoNextValue,
       readyDeadline: this.phaseValue === 'SETTLING' ? (this.readyDeadlineValue ?? null) : null,
       autoNextDeadline: this.phaseValue === 'SETTLING' ? (this.autoNextDeadlineValue ?? null) : null,
+      public: this.publicValue,
+      ...(this.publicNameValue ? { publicName: this.publicNameValue } : {}),
+      liveSeats: [...this.liveSeats].sort((a, b) => a - b),
     };
   }
 
@@ -1219,6 +1382,25 @@ export class Room {
       data,
     };
     for (const seat of senderSeats) {
+      this.senders.get(seat)?.(frame);
+    }
+  }
+
+  /** 0.14.0 只发给除某个座位外的其他在座玩家（实时连麦不回放给自己） */
+  broadcastExcept(exceptSeat: Seat, type: string, data: Record<string, unknown>): void {
+    const senderSeats = [...this.senders.keys()];
+    if (senderSeats.length === 0) return;
+    this.seq += 1;
+    const frame: Envelope = {
+      v: PROTOCOL_VERSION,
+      type,
+      seq: this.seq,
+      ts: this.deps.now(),
+      roomCode: this.code,
+      data,
+    };
+    for (const seat of senderSeats) {
+      if (seat === exceptSeat) continue;
       this.senders.get(seat)?.(frame);
     }
   }

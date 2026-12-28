@@ -50,9 +50,9 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_RECORDS, "") ?: ""
         set(value) = sp.edit().putString(KEY_RECORDS, value).apply()
 
-    /** 主题桌布 id */
+    /** 主题方案 id：wood=晋北牌室 / postcard=纸本明信片 / lamp=灯下牌局（0.24.0） */
     var themeId: String
-        get() = sp.getString(KEY_THEME, "mojing") ?: "mojing"
+        get() = sp.getString(KEY_THEME, "wood") ?: "wood"
         set(value) = sp.edit().putString(KEY_THEME, value).apply()
 
     /** 语音口音：mandarin=普通话 / datong=大同话（默认大同话，沿用旧版方言默认开） */
@@ -70,6 +70,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_VOICE_CHAT, false)
         set(value) = sp.edit().putBoolean(KEY_VOICE_CHAT, value).apply()
 
+    /** 0.24.0 实时连麦开关（4 人同时说话；默认关，打开后进房自动连麦） */
+    var liveVoiceEnabled: Boolean
+        get() = sp.getBoolean(KEY_LIVE_VOICE, false)
+        set(value) = sp.edit().putBoolean(KEY_LIVE_VOICE, value).apply()
+
     /** 旧版「大同方言语音」开关：仅用于迁移到 voiceLang */
     val legacyDialectEnabled: Boolean
         get() = sp.getBoolean(KEY_DIALECT, true)
@@ -86,6 +91,7 @@ class Prefs(context: Context) {
         private const val KEY_VOICE_LANG = "voiceLang"
         private const val KEY_VOICE_GENDER = "voiceGender"
         private const val KEY_VOICE_CHAT = "voiceChatEnabled"
+        private const val KEY_LIVE_VOICE = "liveVoiceEnabled"
         private const val KEY_RECORDS = "matchRecords"
         private const val KEY_THEME = "themeId"
 

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** 与服务端 PROTOCOL_VERSION 对齐；不一致时服务端直接回 ERR_VERSION */
 const val PROTOCOL_VERSION = 1
-const val CLIENT_VERSION = "android-0.23.0"
+const val CLIENT_VERSION = "android-0.24.0"
 
 /** 帧类型常量，与服务端 docs/01-通信协议-v1.md（v1.1）逐条对应 */
 object T {
@@ -27,6 +27,11 @@ object T {
     const val ROOM_DISSOLVE = "room.dissolve"
     const val ROOM_LEAVE = "room.leave"
     const val ROOM_SYNC = "room.sync"
+    /** 0.24.0 自由联机：请求 10 张公共牌桌列表 / 无密码直接加入公共牌桌 */
+    const val ROOM_PUBLIC_LIST = "room.publicList"
+    const val ROOM_JOIN_PUBLIC = "room.joinPublic"
+    /** 服务端下行：公共牌桌列表 */
+    const val LOBBY_PUBLIC_ROOMS = "lobby.publicRooms"
         const val ROOM_NEXT_ROUND = "room.nextRound"
     /** 显式托管：{auto: true|false} */
     const val ROOM_AUTO = "room.auto"
@@ -48,6 +53,10 @@ object T {
     const val GAME_CHAT = "game.chat"
     /** 0.23.0 局内语音消息：{mime:"audio/amr", data:"<base64>", durationMs} */
     const val GAME_VOICE = "game.voice"
+    /** 0.24.0 四人实时连麦：加入 / 退出 / 40ms 一帧 8kHz PCM16（base64） */
+    const val VOICE_LIVE_JOIN = "voice.live.join"
+    const val VOICE_LIVE_LEAVE = "voice.live.leave"
+    const val VOICE_LIVE_FRAME = "voice.live.frame"
 
     // 对局下行
     const val GAME_DEALT = "game.dealt"

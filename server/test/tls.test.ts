@@ -148,7 +148,7 @@ describe('wss 单端口服务端', () => {
       expect(port).toBeGreaterThan(0);
       const health = await getHealthz(port);
       expect(health.status).toBe(200);
-      expect(JSON.parse(health.body)).toMatchObject({ ok: true, tls: true, rooms: 0 });
+      expect(JSON.parse(health.body)).toMatchObject({ ok: true, tls: true, rooms: 10, publicRooms: 10 });
 
       const good = await openAndHello(`wss://127.0.0.1:${port}`, { ca: a.certPem });
       expect(good.ok).toBe(true);

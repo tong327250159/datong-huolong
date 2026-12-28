@@ -117,6 +117,31 @@ object Parse {
             autoNext = obj.boolOr("autoNext", false),
             readyDeadline = obj.longOrNull("readyDeadline"),
             autoNextDeadline = obj.longOrNull("autoNextDeadline"),
+            isPublic = obj.boolOr("public", false),
+            publicName = obj.optString("publicName", ""),
+            liveSeats = obj.arrayOrEmpty("liveSeats").intList(),
         )
+    }
+
+    /** 0.24.0 公共牌桌列表 */
+    fun publicRooms(arr: JSONArray?): List<PublicRoomInfo> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<PublicRoomInfo>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(
+                PublicRoomInfo(
+                    roomCode = o.optString("roomCode", ""),
+                    name = o.optString("name", "自由牌桌"),
+                    occupied = o.optInt("occupied", 0),
+                    maxPlayers = o.optInt("maxPlayers", 4),
+                    phase = o.optString("phase", "WAITING"),
+                    joinable = o.boolOr("joinable", false),
+                    inRound = o.boolOr("inRound", false),
+                    hostNickname = o.optString("hostNickname", ""),
+                ),
+            )
+        }
+        return out
     }
 }

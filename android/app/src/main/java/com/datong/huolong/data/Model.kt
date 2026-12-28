@@ -125,6 +125,18 @@ data class GameView(
     val winnerTeam: Int?,
 )
 
+/** 0.24.0 自由联机：公共牌桌摘要（来自 lobby.publicRooms） */
+data class PublicRoomInfo(
+    val roomCode: String,
+    val name: String,
+    val occupied: Int,
+    val maxPlayers: Int,
+    val phase: String,
+    val joinable: Boolean,
+    val inRound: Boolean,
+    val hostNickname: String = "",
+)
+
 data class RoomState(
     val roomCode: String,
     val phase: String,
@@ -143,6 +155,11 @@ data class RoomState(
     val readyDeadline: Long? = null,
     /** 0.16.0 自动续局倒计时截止时间戳（服务端毫秒，仅 SETTLING 且开启时有值） */
     val autoNextDeadline: Long? = null,
+    /** 0.24.0 公共牌桌（自由联机，无密码、不可解散） */
+    val isPublic: Boolean = false,
+    val publicName: String = "",
+    /** 0.24.0 当前正在实时连麦的座位 */
+    val liveSeats: List<Int> = emptyList(),
 ) {
     fun seat(seat: Int): SeatView? = seats.firstOrNull { it.seat == seat }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -219,8 +220,9 @@ internal fun DrawScope.drawJinbeiDusk(alpha: Float = 1f, compact: Boolean = fals
 }
 
 /**
- * 0.22.0 三主题牌桌背景：A 墨玉鎏金（墨绿绒布+晋北黄昏）/ B 大同灯会（夜色灯影）/ C 云冈石青（宣纸墨线）。
- * 桌面、操作条与手牌仍叠在同一张背景上，切换主题时由动态调色板 Snapshot state 触发重绘。
+ * 0.24.0 三套 UI 优化方案牌桌背景：
+ * 方案一 晋北牌室（胡桃木框 + 松石绿绒布 + 黄铜包角）/ 方案二 纸本明信片（牛皮纸 + 墨线古城 + 邮戳）/
+ * 方案三 灯下牌局（深色桌面 + 暖灯锥光 + 高对比铜环）。
  */
 @Composable
 internal fun TableBackdrop(modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -233,100 +235,226 @@ internal fun TableBackdrop(modifier: Modifier = Modifier, compact: Boolean = fal
         val cy = h * if (compact) 0.42f else 0.43f
         val ringR = minOf(w, h) * if (compact) 0.33f else 0.30f
         when (scheme.style) {
-            BackdropStyle.MOJING -> {
+            BackdropStyle.WOOD -> {
+                // 松石绿绒布：中心微亮，四周压暗
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(scheme.TableCenter, scheme.TableMid, scheme.TableEdge),
                         center = Offset(w * 0.5f, h * 0.44f),
-                        radius = size.maxDimension * 0.80f,
+                        radius = size.maxDimension * 0.86f,
                     ),
                 )
+                // 绒布细斜纹 + 顶部手作暖灯洗墙
+                drawTableDiamond(scheme.TablePattern, w, h, stepDp = if (compact) 24f else 30f)
                 drawRect(
-                    Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color(0x0EFFFFFF), Color.Transparent, Color(0x09FFFFFF), Color.Transparent),
-                        start = Offset(0f, 0f),
-                        end = Offset(w, h),
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x24FFD9A0), Color.Transparent),
+                        center = Offset(w * 0.5f, 0f),
+                        radius = w * 0.72f,
                     ),
                 )
                 drawRect(
                     Brush.radialGradient(
-                        colors = listOf(Color.Transparent, Color.Transparent, Color(0x5A02120D)),
+                        colors = listOf(Color.Transparent, Color.Transparent, Color(0x6604110C)),
                         center = Offset(w * 0.5f, h * 0.48f),
-                        radius = size.maxDimension * 0.92f,
+                        radius = size.maxDimension * 0.94f,
                     ),
                 )
-                // 晋北黄昏天际线，只贴顶边
-                drawJinbeiDusk(alpha = if (compact) 0.82f else 0.88f, compact = compact, bandFraction = if (compact) 0.16f else 0.15f)
-                drawTableDiamond(scheme.TablePattern, w, h, stepDp = if (compact) 26f else 34f)
+                drawWoodTableFrame(scheme, w, h, compact)
                 drawTableRings(scheme, cx, cy, ringR)
                 drawTableFrame(scheme, w, h, compact, cx, cy)
             }
 
-            BackdropStyle.LANTERN -> {
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(scheme.TableCenter, scheme.TableMid, scheme.TableEdge),
-                        center = Offset(w * 0.5f, h * 0.46f),
-                        radius = size.maxDimension * 0.82f,
-                    ),
-                )
-                // 顶部两盏暖灯晕染，中段微亮
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x33F2A93B), Color.Transparent),
-                        center = Offset(w * 0.02f, 0f),
-                        radius = w * 0.45f,
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x2AC83E33), Color.Transparent),
-                        center = Offset(w * 0.98f, 0f),
-                        radius = w * 0.42f,
-                    ),
-                )
-                drawRect(
-                    Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color(0x0CFFD9A0), Color.Transparent, Color(0x08FFD9A0), Color.Transparent),
-                        start = Offset(0f, 0f),
-                        end = Offset(w, h),
-                    ),
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color.Transparent, Color(0x22000000), Color(0x66000000)),
-                        center = Offset(w * 0.5f, h * 0.48f),
-                        radius = size.maxDimension * 0.92f,
-                    ),
-                )
-                drawLanternTopBand(scheme, w, h, compact)
-                drawTableDiamond(Color(0x10FFD9A0), w, h, stepDp = if (compact) 28f else 36f)
-                drawTableRings(scheme, cx, cy, ringR)
-                drawTableFrame(scheme, w, h, compact, cx, cy)
-            }
-
-            BackdropStyle.STONE -> {
+            BackdropStyle.POSTCARD -> {
+                // 牛皮纸明信片桌面：暖棕黄纸面
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(scheme.TableCenter, scheme.TableMid, scheme.TableEdge),
                         center = Offset(w * 0.5f, h * 0.44f),
-                        radius = size.maxDimension * 0.90f,
+                        radius = size.maxDimension * 0.92f,
                     ),
                 )
-                // 宣纸纤维：细横纹
-                val step = (if (compact) 22.dp else 27.dp).toPx()
+                // 纸纤维细横纹
+                val step = (if (compact) 19.dp else 24.dp).toPx()
                 var fy = step * 0.5f
+                var row = 0
                 while (fy < h) {
-                    drawLine(Color(0x0A2E5D6B), Offset(0f, fy), Offset(w, fy), strokeWidth = 0.7.dp.toPx())
+                    drawLine(Color(0x124D3F2E), Offset(0f, fy), Offset(w, fy), strokeWidth = 0.7.dp.toPx())
+                    if (row % 3 == 0) {
+                        drawLine(Color(0x0A4D3F2E), Offset(w * 0.08f, fy + 2.5.dp.toPx()), Offset(w * 0.58f, fy + 1.8.dp.toPx()), strokeWidth = 0.6.dp.toPx())
+                    }
                     fy += step
+                    row += 1
                 }
-                // 上沿极淡的云冈山形线稿
-                drawStoneTopBand(scheme, w, h, compact)
-                drawTableDiamond(Color(0x102E5D6B), w, h, stepDp = if (compact) 28f else 36f)
+                // 内圈虚线裁切边（明信片齿孔感）
+                val inset = (if (compact) 7.dp else 10.dp).toPx()
+                drawRoundRect(
+                    color = scheme.TableRing.copy(alpha = 0.55f),
+                    topLeft = Offset(inset, inset),
+                    size = Size(w - inset * 2, h - inset * 2),
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                    style = Stroke(
+                        1.1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx())),
+                    ),
+                )
+                drawPostcardTableLine(scheme, w, h, compact)
+                drawTableRings(scheme, cx, cy, ringR)
+                drawTableFrame(scheme, w, h, compact, cx, cy)
+            }
+
+            BackdropStyle.LAMP -> {
+                // 深色牌桌 + 头顶一盏暖灯：中央亮、四周暗，高对比不刺眼
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(scheme.TableCenter, scheme.TableMid, scheme.TableEdge),
+                        center = Offset(w * 0.5f, h * 0.44f),
+                        radius = size.maxDimension * 0.88f,
+                    ),
+                )
+                // 顶部暖灯锥形光束
+                val cone = Path().apply {
+                    moveTo(w * 0.5f - w * 0.06f, 0f)
+                    lineTo(w * 0.5f + w * 0.06f, 0f)
+                    lineTo(w * 0.5f + w * 0.46f, h * 0.82f)
+                    lineTo(w * 0.5f - w * 0.46f, h * 0.82f)
+                    close()
+                }
+                drawPath(
+                    cone,
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0x2EFFD08A), Color(0x12FFD9A8), Color.Transparent),
+                        startY = 0f,
+                        endY = h * 0.82f,
+                    ),
+                )
+                // 中央暖光池（让牌面与文字更亮）
+                drawCircle(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x22FFD79A), Color(0x0EFFD79A), Color.Transparent),
+                        center = Offset(cx, cy),
+                        radius = ringR * 1.8f,
+                    ),
+                    radius = ringR * 1.8f,
+                    center = Offset(cx, cy),
+                )
+                // 四周重暗角
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color.Transparent, Color(0x77000000), Color(0xCC000000)),
+                        center = Offset(cx, cy),
+                        radius = size.maxDimension * 0.94f,
+                    ),
+                )
+                // 铜色加粗双环 + 刻度，比默认主题更醒目
+                drawCircle(scheme.TableRing.copy(alpha = 0.55f), ringR, Offset(cx, cy), style = Stroke(2.4.dp.toPx()))
+                drawCircle(Color(0x33FFD08A), ringR * 1.03f, Offset(cx, cy), style = Stroke(4.dp.toPx()))
                 drawTableRings(scheme, cx, cy, ringR)
                 drawTableFrame(scheme, w, h, compact, cx, cy)
             }
         }
+    }
+}
+
+/** 方案一：胡桃木包边 + 内斜边 + 黄铜包角铆钉。 */
+private fun DrawScope.drawWoodTableFrame(scheme: HuolongScheme, w: Float, h: Float, compact: Boolean) {
+    val band = (if (compact) 6.dp else 9.dp).toPx()
+    val woodDark = Color(0xFF2A1A11)
+    val woodLight = Color(0xFF4A3120)
+    val brass = scheme.TableRing.copy(alpha = 0.9f)
+    // 四边木框
+    drawRect(woodDark, topLeft = Offset(0f, 0f), size = Size(w, band))
+    drawRect(woodDark, topLeft = Offset(0f, h - band), size = Size(w, band))
+    drawRect(woodDark, topLeft = Offset(0f, band), size = Size(band, h - band * 2))
+    drawRect(woodDark, topLeft = Offset(w - band, band), size = Size(band, h - band * 2))
+    // 木框高光 + 木纹
+    drawLine(woodLight, Offset(0f, band * 0.28f), Offset(w, band * 0.28f), strokeWidth = 1.2.dp.toPx())
+    drawLine(woodLight.copy(alpha = 0.55f), Offset(0f, h - band * 0.32f), Offset(w, h - band * 0.32f), strokeWidth = 1.dp.toPx())
+    drawLine(woodLight.copy(alpha = 0.55f), Offset(band * 0.30f, band), Offset(band * 0.30f, h - band), strokeWidth = 1.dp.toPx())
+    drawLine(woodLight.copy(alpha = 0.55f), Offset(w - band * 0.32f, band), Offset(w - band * 0.32f, h - band), strokeWidth = 1.dp.toPx())
+    // 木框内缘黄铜细线（像嵌入绒布的铜条）
+    val inner = band
+    drawRect(
+        color = brass.copy(alpha = 0.55f),
+        topLeft = Offset(inner, inner),
+        size = Size(w - inner * 2, h - inner * 2),
+        style = Stroke(1.2.dp.toPx()),
+    )
+    // 四角黄铜包角（L 形铜片）+ 铆钉
+    val plate = (if (compact) 13.dp else 17.dp).toPx()
+    val plateT = band * 0.86f
+    listOf(
+        Pair(0f, 0f), Pair(w - plate, 0f), Pair(0f, h - plateT), Pair(w - plate, h - plateT),
+    ).forEachIndexed { idx, (px, py) ->
+        val top = idx < 2
+        val left = idx % 2 == 0
+        val x0 = if (left) 2.dp.toPx() else w - plate - 2.dp.toPx()
+        val y0 = if (top) 2.dp.toPx() else h - plateT - 2.dp.toPx()
+        drawRoundRect(
+            color = Color(0xFFB98A47),
+            topLeft = Offset(x0, y0),
+            size = Size(plate + 12.dp.toPx(), plateT),
+            cornerRadius = CornerRadius(2.2.dp.toPx()),
+        )
+        drawLine(Color(0x66FFF0C4), Offset(x0 + 3.dp.toPx(), y0 + 1.4.dp.toPx()), Offset(x0 + plate + 9.dp.toPx(), y0 + 1.4.dp.toPx()), strokeWidth = 0.8.dp.toPx())
+        drawCircle(Color(0xFF6B4A22), 1.8.dp.toPx(), Offset(x0 + 5.dp.toPx(), y0 + plateT * 0.5f))
+        drawCircle(Color(0x88FFE9B8), 1.0.dp.toPx(), Offset(x0 + 5.dp.toPx(), y0 + plateT * 0.5f))
+    }
+}
+
+/** 方案二：牛皮纸上的墨线大同古城墙 + 华严寺木塔 + 邮戳，低透明度只做纸面层次。 */
+private fun DrawScope.drawPostcardTableLine(scheme: HuolongScheme, w: Float, h: Float, compact: Boolean) {
+    val ink = scheme.OnTable.copy(alpha = 0.16f)
+    val band = h * if (compact) 0.15f else 0.14f
+    val base = band * 0.86f
+    // 城墙垛口
+    val mw = w / 38f
+    var x = 0f
+    while (x < w) {
+        drawRect(ink, topLeft = Offset(x, base - mw * 0.5f), size = Size(mw * 0.55f, mw * 0.5f))
+        x += mw * 1.8f
+    }
+    drawLine(ink, Offset(0f, base), Offset(w, base), strokeWidth = 1.1.dp.toPx())
+    // 城楼（左）+ 飞檐线稿
+    val gx = w * 0.13f
+    drawRect(ink, topLeft = Offset(gx - w * 0.028f, base - band * 0.12f), size = Size(w * 0.056f, band * 0.12f))
+    val roof = Path().apply {
+        moveTo(gx - w * 0.050f, base - band * 0.12f)
+        quadraticTo(gx, base - band * 0.25f, gx + w * 0.050f, base - band * 0.12f)
+        close()
+    }
+    drawPath(roof, ink, style = Stroke(1.1.dp.toPx()))
+    // 华严寺木塔（右中，五层飞檐）
+    val px = w * 0.84f
+    var ty = base
+    var tw = w * 0.048f
+    val th = band * 0.13f
+    repeat(5) {
+        drawRect(ink, topLeft = Offset(px - tw * 0.5f, ty - th), size = Size(tw, th), style = Stroke(1.dp.toPx()))
+        val eave = Path().apply {
+            moveTo(px - tw * 0.82f, ty - th)
+            quadraticTo(px - tw * 0.5f, ty - th - 3.dp.toPx(), px, ty - th - 5.dp.toPx())
+            quadraticTo(px + tw * 0.5f, ty - th - 3.dp.toPx(), px + tw * 0.82f, ty - th)
+            close()
+        }
+        drawPath(eave, ink, style = Stroke(0.9.dp.toPx()))
+        ty -= th * 0.90f
+        tw *= 0.88f
+    }
+    drawLine(ink, Offset(px, ty), Offset(px, ty - band * 0.09f), strokeWidth = 1.3.dp.toPx())
+    // 邮戳：左上圆环 + 三道波浪销票线
+    val pcx = w * 0.11f
+    val pcy = band * 0.34f
+    val pr = (if (compact) 13.dp else 17.dp).toPx()
+    drawCircle(scheme.OnTable.copy(alpha = 0.14f), pr, Offset(pcx, pcy), style = Stroke(1.2.dp.toPx()))
+    drawCircle(scheme.OnTable.copy(alpha = 0.10f), pr * 0.68f, Offset(pcx, pcy), style = Stroke(0.8.dp.toPx()))
+    for (k in 0 until 3) {
+        val y0 = pcy - pr * 0.5f + k * pr * 0.5f
+        val wave = Path().apply {
+            moveTo(pcx + pr * 1.25f, y0)
+            cubicTo(pcx + pr * 1.8f, y0 - 4.dp.toPx(), pcx + pr * 2.2f, y0 + 4.dp.toPx(), pcx + pr * 2.8f, y0)
+        }
+        drawPath(wave, scheme.OnTable.copy(alpha = 0.13f), style = Stroke(0.9.dp.toPx()))
     }
 }
 
@@ -342,7 +470,7 @@ private fun DrawScope.drawTableDiamond(color: Color, w: Float, h: Float, stepDp:
 
 private fun DrawScope.drawTableRings(scheme: HuolongScheme, cx: Float, cy: Float, r: Float) {
     val ring = scheme.TableRing
-    drawCircle(ring, r, Offset(cx, cy), style = Stroke(1.4.dp.toPx()))
+    drawCircle(ring, r, Offset(cx, cy), style = Stroke(if (scheme.style == BackdropStyle.LAMP) 1.9.dp.toPx() else 1.4.dp.toPx()))
     drawCircle(ring.copy(alpha = ring.alpha * 0.7f), r * 0.88f, Offset(cx, cy), style = Stroke(0.8.dp.toPx()))
     drawCircle(ring.copy(alpha = ring.alpha * 0.5f), r * 0.56f, Offset(cx, cy), style = Stroke(0.8.dp.toPx()))
     for (i in 0 until 12) {
@@ -358,7 +486,7 @@ private fun DrawScope.drawTableRings(scheme: HuolongScheme, cx: Float, cy: Float
         val d = 2.4.dp.toPx()
         val dx = cx + cos * r * 0.97f
         val dy = cy + sin * r * 0.97f
-        val tick = scheme.Gold.copy(alpha = if (scheme.isLight) 0.55f else 0.35f)
+        val tick = scheme.Gold.copy(alpha = if (scheme.isLight) 0.55f else 0.42f)
         drawLine(tick, Offset(dx - d, dy), Offset(dx + d, dy), strokeWidth = 1.1.dp.toPx())
         drawLine(tick, Offset(dx, dy - d), Offset(dx, dy + d), strokeWidth = 1.1.dp.toPx())
     }
@@ -392,68 +520,6 @@ private fun DrawScope.drawTableFrame(scheme: HuolongScheme, w: Float, h: Float, 
         drawLine(cornerSoft, Offset(p.x + sx * gap, p.y + sy * gap), Offset(p.x + sx * (arm - gap), p.y + sy * gap), strokeWidth = 0.9.dp.toPx())
         drawLine(cornerSoft, Offset(p.x + sx * gap, p.y + sy * gap), Offset(p.x + sx * gap, p.y + sy * (arm - gap)), strokeWidth = 0.9.dp.toPx())
     }
-}
-
-/** 灯会主题上沿：城楼剪影 + 几粒暖灯，不抢牌面。 */
-private fun DrawScope.drawLanternTopBand(scheme: HuolongScheme, w: Float, h: Float, compact: Boolean) {
-    val band = h * if (compact) 0.14f else 0.13f
-    val base = band * 0.84f
-    val ink = Color(0x66060E13)
-    drawRect(ink, topLeft = Offset(0f, base), size = Size(w, band * 0.16f))
-    val mw = w / 42f
-    var x = 0f
-    while (x < w) {
-        drawRect(ink, topLeft = Offset(x, base - mw * 0.5f), size = Size(mw * 0.55f, mw * 0.5f))
-        x += mw * 1.7f
-    }
-    // 两座城楼剪影
-    listOf(w * 0.12f, w * 0.88f).forEach { px ->
-        drawRect(ink, topLeft = Offset(px - w * 0.026f, base - band * 0.13f), size = Size(w * 0.052f, band * 0.13f))
-        val roof = Path().apply {
-            moveTo(px - w * 0.046f, base - band * 0.13f)
-            lineTo(px, base - band * 0.25f)
-            lineTo(px + w * 0.046f, base - band * 0.13f)
-            close()
-        }
-        drawPath(roof, ink)
-    }
-    // 暖灯小点
-    listOf(0.2f, 0.34f, 0.62f, 0.78f).forEach { fx ->
-        drawCircle(scheme.Gold.copy(alpha = 0.30f), 2.2.dp.toPx(), Offset(w * fx, base * 0.62f))
-    }
-}
-
-/** 石青主题上沿：极淡的云冈山形线稿。 */
-private fun DrawScope.drawStoneTopBand(scheme: HuolongScheme, w: Float, h: Float, compact: Boolean) {
-    val band = h * if (compact) 0.15f else 0.14f
-    val path = Path().apply {
-        moveTo(0f, band * 0.78f)
-        lineTo(w * 0.12f, band * 0.42f)
-        lineTo(w * 0.22f, band * 0.66f)
-        lineTo(w * 0.36f, band * 0.28f)
-        lineTo(w * 0.48f, band * 0.60f)
-        lineTo(w * 0.62f, band * 0.36f)
-        lineTo(w * 0.76f, band * 0.68f)
-        lineTo(w * 0.88f, band * 0.44f)
-        lineTo(w, band * 0.70f)
-        lineTo(w, band)
-        lineTo(0f, band)
-        close()
-    }
-    drawPath(path, scheme.TablePattern.copy(alpha = 0.16f))
-    // 一条山脊线
-    val ridge = Path().apply {
-        moveTo(0f, band * 0.78f)
-        lineTo(w * 0.12f, band * 0.42f)
-        lineTo(w * 0.22f, band * 0.66f)
-        lineTo(w * 0.36f, band * 0.28f)
-        lineTo(w * 0.48f, band * 0.60f)
-        lineTo(w * 0.62f, band * 0.36f)
-        lineTo(w * 0.76f, band * 0.68f)
-        lineTo(w * 0.88f, band * 0.44f)
-        lineTo(w, band * 0.70f)
-    }
-    drawPath(ridge, scheme.TableRing.copy(alpha = 0.34f), style = Stroke(width = 1.dp.toPx()))
 }
 
 /** 记牌条的一格：点数标签 + 剩余张数 */

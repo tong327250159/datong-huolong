@@ -114,10 +114,10 @@ fun NoticeBar(notice: Notice, onDismiss: () -> Unit) {
                 text,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall,
-                color = HuolongPalette.Cream,
+                color = HuolongPalette.OnAction,
             )
             Spacer(Modifier.width(8.dp))
-            TextButton(onClick = onDismiss) { Text("知道了", color = HuolongPalette.Cream) }
+            TextButton(onClick = onDismiss) { Text("知道了", color = HuolongPalette.OnAction) }
         }
     }
 }

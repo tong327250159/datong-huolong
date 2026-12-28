@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.datong.huolong.data.GameStore
+import com.datong.huolong.data.PublicRoomInfo
 import com.datong.huolong.data.UiState
+import com.datong.huolong.data.phaseText
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 /**
@@ -61,6 +65,14 @@ fun LobbyScreen(state: UiState, store: GameStore) {
     var showRecords by remember { mutableStateOf(false) }
     var showThemes by remember { mutableStateOf(false) }
     val theme = themeById(state.themeId)
+
+    // 0.24.0 自由联机：在大厅轮询 10 张公共牌桌的实时人数/状态（离开大厅自动停止）
+    LaunchedEffect(state.link) {
+        while (true) {
+            store.refreshPublicRooms()
+            delay(3000)
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val landscape = maxWidth > maxHeight && maxWidth >= 560.dp
@@ -172,6 +184,79 @@ fun LobbyScreen(state: UiState, store: GameStore) {
             state.notice?.let {
                 Spacer(Modifier.height(10.dp))
                 NoticeBar(it) { store.clearNotice() }
+            }
+
+            // ---- 0.24.0 自由联机：免密码公共牌桌（固定 10 张，随时点一张上桌） ----
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = HuolongPalette.Panel,
+                border = BorderStroke(1.dp, HuolongPalette.PanelBorder.copy(alpha = 0.7f)),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "自由联机 · 公共牌桌",
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            color = HuolongPalette.GoldBright,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.publicRooms.isEmpty()) "正在获取…"
+                            else "空位可加入 ${state.publicRooms.count { it.joinable }}/10",
+                            fontSize = 10.5.sp,
+                            color = HuolongPalette.Muted,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "刷新",
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { store.refreshPublicRooms() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = HuolongPalette.Gold,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    if (state.publicRooms.isEmpty()) {
+                        Text(
+                            "免密码上桌：拉上牌友各点同一张桌，进房后点准备，房主开局。",
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = HuolongPalette.Muted,
+                        )
+                    } else {
+                        val cols = if (wide) 5 else 2
+                        state.publicRooms.chunked(cols).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                rowItems.forEach { info ->
+                                    PublicRoomCell(
+                                        info = info,
+                                        enabled = info.joinable && !state.busy,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { store.joinPublicRoom(info.roomCode) },
+                                    )
+                                }
+                                repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "10 张公共牌桌免密码、可自由进出；对局中或坐满的桌暂时不可加入，空桌自动复位。",
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp,
+                            color = HuolongPalette.Muted,
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -319,6 +404,73 @@ fun LobbyScreen(state: UiState, store: GameStore) {
             onSelect = { store.selectTheme(it) },
             onDismiss = { showThemes = false },
         )
+    }
+}
+
+/** 0.24.0 自由联机：一张公共牌桌卡片（人数、状态、点一下直接上桌） */
+@Composable
+private fun PublicRoomCell(
+    info: PublicRoomInfo,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val accent = when {
+        info.joinable -> HuolongPalette.Primary
+        info.inRound -> HuolongPalette.Hint
+        else -> HuolongPalette.Muted
+    }
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                if (enabled) HuolongPalette.PanelSoft else HuolongPalette.PanelSoft.copy(alpha = 0.55f),
+            )
+            .border(
+                1.dp,
+                if (enabled) HuolongPalette.Primary.copy(alpha = 0.55f) else HuolongPalette.PanelBorder.copy(alpha = 0.45f),
+                shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                info.name.ifBlank { "自由牌桌" },
+                modifier = Modifier.weight(1f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (enabled) HuolongPalette.Cream else HuolongPalette.Muted,
+                maxLines = 1,
+            )
+            Text(
+                "${info.occupied}/${info.maxPlayers}",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            when {
+                info.inRound -> "对局中 · ${phaseText(info.phase)}"
+                info.occupied >= info.maxPlayers -> "已坐满 · 等人离开"
+                info.occupied == 0 -> "空桌 · 点一下上桌"
+                else -> "等人 · 点一下上桌"
+            },
+            fontSize = 10.sp,
+            color = if (enabled) HuolongPalette.Primary else HuolongPalette.Muted,
+            maxLines = 1,
+        )
+        if (info.hostNickname.isNotBlank() && !info.inRound) {
+            Text(
+                "房主 ${info.hostNickname}",
+                fontSize = 9.5.sp,
+                color = HuolongPalette.Muted,
+                maxLines = 1,
+            )
+        }
     }
 }
 

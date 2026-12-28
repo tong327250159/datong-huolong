@@ -13,6 +13,7 @@ import com.datong.huolong.net.intOrNull
 import com.datong.huolong.net.longOrNull
 import com.datong.huolong.net.strList
 import com.datong.huolong.net.strOrNull
+import com.datong.huolong.ui.LiveVoiceEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,10 +86,15 @@ data class UiState(
     val voiceGender: String = "male",
     /** 局内语音对话开关（按住说话、松开发送、自动播放；默认关，设置/菜单可开） */
     val voiceChatEnabled: Boolean = false,
+    /** 0.24.0 四人实时连麦开关（持久化）与本地静音（仅本会话） */
+    val liveVoiceEnabled: Boolean = false,
+    val liveMuted: Boolean = false,
+    /** 0.24.0 自由联机：10 张公共牌桌实时列表 */
+    val publicRooms: List<PublicRoomInfo> = emptyList(),
     /** 本地战绩（最新在前，最多 50 条） */
     val records: List<String> = emptyList(),
-    /** 主题 id：mojing（墨玉鎏金）/ denghui（大同灯会）/ shiqing（云冈石青） */
-    val themeId: String = "mojing",
+    /** 主题 id：wood（晋北牌室·木案手作）/ postcard（大同古城·纸本明信片）/ lamp（灯下牌局·高对比大字） */
+    val themeId: String = "wood",
     /** 当前本墩最大牌所在座位（服务端 game.played.currentLeaderSeat），用于「大」角标 */
     val leaderSeat: Int? = null,
     /** 只有我自己的手牌；服务端按座位单播，别人的牌永远拿不到 */
@@ -160,6 +166,7 @@ class GameStore(context: Context) : WsClient.Listener {
             voiceLang = if (prefs.legacyDialectEnabled) prefs.voiceLang else "mandarin",
             voiceGender = prefs.voiceGender,
             voiceChatEnabled = prefs.voiceChatEnabled,
+            liveVoiceEnabled = prefs.liveVoiceEnabled,
             records = prefs.matchRecords.split("\n").filter { it.isNotBlank() },
             themeId = normalizeThemeId(prefs.themeId),
         ),
@@ -167,6 +174,11 @@ class GameStore(context: Context) : WsClient.Listener {
     val state: StateFlow<UiState> = _state
 
     private val ws = WsClient(this)
+    /** 0.24.0 实时连麦引擎（应用级单例，切换页面/对局阶段不断麦） */
+    private val liveEngine = LiveVoiceEngine(context) { pcm -> sendLiveFrame(pcm) }
+    private var liveVoiceJoined = false
+    private var helloSentWithToken = false
+    private var helloRetriedWithoutToken = false
     private var seq = 0L
     private var wantConnection = false
     private var pendingRoomPassword: String = ""
@@ -206,6 +218,17 @@ class GameStore(context: Context) : WsClient.Listener {
             notice("提示", "请填写昵称")
             return
         }
+        // 0.24.0 登录修复：切换了服务器地址/证书指纹时旧 token 已无意义，先清掉；
+        // 同一服务器但 token 过期时，下面 onError(ERR_SESSION) 会自动清 token 重发 hello。
+        val prevUrl = normalizeUrl(prefs.serverUrl)
+        val prevPin = prefs.certPin
+        if (prevUrl != url || prevPin != (pin ?: "")) {
+            prefs.token = null
+            _state.update { it.copy(token = null) }
+        }
+        helloSentWithToken = false
+        helloRetriedWithoutToken = false
+        stopLiveAudio(sendLeave = true)
         prefs.serverUrl = rawUrl.trim()
         prefs.certPin = pin ?: ""
         prefs.nickname = nick
@@ -218,6 +241,7 @@ class GameStore(context: Context) : WsClient.Listener {
                 nickname = nick,
                 notice = null,
                 room = null,
+                publicRooms = emptyList(),
                 roomPassword = "",
                 hand = emptyList(),
                 turn = null,
@@ -260,6 +284,7 @@ class GameStore(context: Context) : WsClient.Listener {
         connectWatchJob?.cancel()
         reconnectJob?.cancel()
         reconnectAttempt = 0
+        stopLiveAudio(sendLeave = true)
         ws.close()
         _state.update {
             it.copy(link = LinkState.IDLE, linkHint = "已取消连接", busy = false, pending = null)
@@ -271,9 +296,10 @@ class GameStore(context: Context) : WsClient.Listener {
         connectWatchJob?.cancel()
         reconnectJob?.cancel()
         reconnectAttempt = 0
+        stopLiveAudio(sendLeave = true)
         ws.close()
         _state.update {
-            it.copy(link = LinkState.IDLE, linkHint = "已断开").withoutRound()
+            it.copy(link = LinkState.IDLE, linkHint = "已断开", publicRooms = emptyList()).withoutRound()
         }
     }
 
@@ -303,6 +329,32 @@ class GameStore(context: Context) : WsClient.Listener {
         data.put("nickname", _state.value.nickname)
         pendingRoomPassword = password.trim()
         send(T.ROOM_JOIN, data)
+        _state.update { it.copy(busy = true, notice = null) }
+    }
+
+    /** 0.24.0 自由联机：刷新 10 张公共牌桌列表（大厅每 3 秒轮询一次） */
+    fun refreshPublicRooms() {
+        if (_state.value.link == LinkState.OPEN && _state.value.room == null) {
+            send(T.ROOM_PUBLIC_LIST, JSONObject())
+        }
+    }
+
+    /** 0.24.0 自由联机：免密码直接加入公共牌桌 */
+    fun joinPublicRoom(code: String) {
+        val st = _state.value
+        if (st.link != LinkState.OPEN) {
+            notice("提示", "尚未连接服务器")
+            return
+        }
+        if (st.nickname.isBlank()) {
+            notice("提示", "请先填写昵称再上桌")
+            return
+        }
+        val data = JSONObject()
+        data.put("roomCode", code.trim().uppercase(Locale.US))
+        data.put("nickname", st.nickname)
+        pendingRoomPassword = ""
+        send(T.ROOM_JOIN_PUBLIC, data)
         _state.update { it.copy(busy = true, notice = null) }
     }
 
@@ -393,9 +445,14 @@ class GameStore(context: Context) : WsClient.Listener {
         _state.update { it.copy(themeId = normalized) }
     }
 
-    /** 旧版本存档（classic / loess / greatwall / apricot）统一落到默认主题 mojing。 */
-    private fun normalizeThemeId(id: String): String =
-        if (id == "mojing" || id == "denghui" || id == "shiqing") id else "mojing"
+    /** 旧版本存档（classic / loess / greatwall / apricot）统一落到方案一 wood；0.23 三套旧主题映射到新三套。 */
+    private fun normalizeThemeId(id: String): String = when (id.trim().lowercase()) {
+        "wood", "postcard", "lamp" -> id.trim().lowercase()
+        "mojing" -> "wood"
+        "denghui" -> "lamp"
+        "shiqing" -> "postcard"
+        else -> "wood"
+    }
 
     fun clearRecords() {
         prefs.matchRecords = ""
@@ -473,6 +530,86 @@ class GameStore(context: Context) : WsClient.Listener {
         send(T.GAME_VOICE, data)
     }
 
+    /**
+     * 0.24.0 四人实时连麦开/关（持久化偏好；进房后自动与同桌连麦）。
+     * @return false 表示麦克风启动失败（未授权/被占用），保持关闭。
+     */
+    fun setLiveVoiceEnabled(enabled: Boolean): Boolean {
+        if (!enabled) {
+            stopLiveAudio(sendLeave = true)
+            prefs.liveVoiceEnabled = false
+            _state.update { it.copy(liveVoiceEnabled = false, liveMuted = false) }
+            return true
+        }
+        prefs.liveVoiceEnabled = true
+        liveEngine.setMuted(false)
+        liveEngine.setPaused(false)
+        _state.update { it.copy(liveVoiceEnabled = true, liveMuted = false) }
+        if (_state.value.room != null && _state.value.link == LinkState.OPEN) {
+            if (!liveEngine.start()) {
+                prefs.liveVoiceEnabled = false
+                _state.update { it.copy(liveVoiceEnabled = false) }
+                return false
+            }
+            syncLiveVoice()
+        }
+        return true
+    }
+
+    /** 本地静音：只是不再上传自己的声音，仍能听其他牌友连麦 */
+    fun setLiveMuted(muted: Boolean) {
+        liveEngine.setMuted(muted)
+        _state.update { it.copy(liveMuted = muted) }
+    }
+
+    /** 按住说话录音期间暂停实时连麦采集，松手后恢复（避免抢麦克风） */
+    fun setLivePaused(paused: Boolean) {
+        liveEngine.setPaused(paused)
+    }
+
+    /** 实时连麦引擎每 40ms 回调一帧 PCM base64；只在已开启、未静音、在房且连接正常时发送 */
+    private fun sendLiveFrame(pcmBase64: String) {
+        val st = _state.value
+        if (!st.liveVoiceEnabled || st.liveMuted || st.link != LinkState.OPEN || st.room == null) return
+        val data = JSONObject()
+        data.put("pcm", pcmBase64)
+        send(T.VOICE_LIVE_FRAME, data)
+    }
+
+    /** 根据当前房间状态同步实时连麦：自动加入、更新听众通道 */
+    private fun syncLiveVoice() {
+        val st = _state.value
+        val room = st.room
+        if (!st.liveVoiceEnabled || room == null || st.link != LinkState.OPEN) {
+            return
+        }
+        if (!liveEngine.isRunning && !liveEngine.start()) {
+            prefs.liveVoiceEnabled = false
+            _state.update { it.copy(liveVoiceEnabled = false) }
+            notice("提示", "无法启动麦克风，实时连麦已关闭；请检查麦克风权限或是否被其他应用占用")
+            return
+        }
+        if (!liveVoiceJoined) {
+            send(T.VOICE_LIVE_JOIN, JSONObject())
+            liveVoiceJoined = true
+        }
+        liveEngine.setPeers(
+            room.liveSeats.filter { seat ->
+                seat != room.mySeat && room.seat(seat)?.let { it.occupied && !it.isBot } == true
+            },
+        )
+    }
+
+    /** 停止本地连麦（可选先通知服务器退出）；不动 liveVoiceEnabled 偏好 */
+    private fun stopLiveAudio(sendLeave: Boolean) {
+        if (sendLeave && liveVoiceJoined && _state.value.link == LinkState.OPEN && _state.value.room != null) {
+            send(T.VOICE_LIVE_LEAVE, JSONObject())
+        }
+        liveVoiceJoined = false
+        liveEngine.stop()
+        if (_state.value.liveMuted) _state.update { it.copy(liveMuted = false) }
+    }
+
     /** 供牌桌交互（麦克风权限被拒、录音过短等）弹本地提示，不经过服务器 */
     fun postNotice(message: String, code: String = "提示") {
         notice(code, message)
@@ -488,10 +625,11 @@ class GameStore(context: Context) : WsClient.Listener {
     }
 
     fun leave() {
+        stopLiveAudio(sendLeave = true)
         send(T.ROOM_LEAVE, JSONObject())
         pendingRoomPassword = ""
         prefs.token = null
-        _state.update { it.copy(token = null).withoutRound() }
+        _state.update { it.copy(token = null, publicRooms = emptyList()).withoutRound() }
     }
 
     /** 更新昵称：只影响之后建房/进房，服务端已进房的名字不会变 */
@@ -508,12 +646,21 @@ class GameStore(context: Context) : WsClient.Listener {
 
     // ------------------------------------------------------------------ WsClient 回调
 
-    override fun onOpen() {
+    /** 发送 hello：优先带 token 以恢复会话/房间；token 可能已被服务端淘汰 */
+    private fun sendHello() {
+        val token = _state.value.token
         val data = JSONObject()
         data.put("protocolVersion", PROTOCOL_VERSION)
         data.put("clientVersion", CLIENT_VERSION)
-        _state.value.token?.let { data.put("sessionToken", it) }
+        if (token != null) data.put("sessionToken", token)
+        helloSentWithToken = token != null
         send(T.HELLO, data)
+    }
+
+    override fun onOpen() {
+        // 每次新 WebSocket 连接允许一次「带旧 token 被拒 → 清 token 重发 hello」
+        helloRetriedWithoutToken = false
+        sendHello()
     }
 
     override fun onText(text: String) {
@@ -532,6 +679,8 @@ class GameStore(context: Context) : WsClient.Listener {
     }
 
     override fun onClosed(reason: String, fatal: Boolean) {
+        liveVoiceJoined = false
+        liveEngine.stop()
         if (!wantConnection) {
             _state.update { it.copy(link = LinkState.IDLE, linkHint = reason) }
             return
@@ -561,6 +710,7 @@ class GameStore(context: Context) : WsClient.Listener {
             T.HELLO_OK -> {
                 reconnectAttempt = 0
                 connectWatchJob?.cancel()
+                helloSentWithToken = false
                 _state.update {
                     it.copy(
                         link = LinkState.OPEN,
@@ -568,6 +718,7 @@ class GameStore(context: Context) : WsClient.Listener {
                         playerId = data.strOrNull("playerId") ?: it.playerId,
                     )
                 }
+                // 重连恢复房间后，room.state 到达时会自动 syncLiveVoice() 重新加入连麦
             }
 
             T.SESSION_ISSUED -> {
@@ -577,18 +728,24 @@ class GameStore(context: Context) : WsClient.Listener {
                 _state.update { it.copy(token = token, mySeat = seat) }
             }
 
+            T.LOBBY_PUBLIC_ROOMS -> {
+                _state.update { it.copy(publicRooms = Parse.publicRooms(data.optJSONArray("rooms"))) }
+            }
+
             T.ROOM_STATE -> onRoomState(data, serverTs)
 
             T.ROOM_KICKED -> {
+                stopLiveAudio(sendLeave = false)
                 prefs.token = null
                 _state.update { it.copy(token = null).withoutRound() }
                 log("你已被房主移出房间", LogLine.Kind.BAD)
             }
 
             T.ROOM_DISSOLVED -> {
+                stopLiveAudio(sendLeave = false)
                 prefs.token = null
                 _state.update { it.copy(token = null).withoutRound() }
-                log("房主解散了房间", LogLine.Kind.BAD)
+                log("房间已解散（或公共牌桌已重置）", LogLine.Kind.BAD)
             }
 
             T.ROOM_FINISHED -> {
@@ -777,6 +934,17 @@ class GameStore(context: Context) : WsClient.Listener {
                 }
             }
 
+            // 0.24.0 四人实时连麦：只把 PCM 帧交给音频引擎，不触发 StateFlow 重组；不写日志避免刷屏
+            T.VOICE_LIVE_FRAME -> {
+                if (_state.value.liveVoiceEnabled) {
+                    val seat = data.optInt("seat", -1)
+                    val pcm = data.optString("pcm", "")
+                    if (seat >= 0 && seat != _state.value.room?.mySeat && pcm.isNotEmpty()) {
+                        liveEngine.onFrame(seat, pcm)
+                    }
+                }
+            }
+
             T.GAME_PLAYER_AUTO -> {
                 val reason = data.optString("reason", "")
                 if (reason == "auto_off" || data.optBoolean("cancel", false)) {
@@ -887,6 +1055,8 @@ class GameStore(context: Context) : WsClient.Listener {
         if (room.phase == "SETTLING" && _state.value.settlement == null) {
             scheduleSettlementSync(room.roundNo)
         }
+        // 0.24.0：进房/换房/断线恢复后同步实时连麦（加入 + 更新听筒）
+        syncLiveVoice()
     }
 
     private var declareLoggedThisDeal = false
@@ -1172,8 +1342,19 @@ class GameStore(context: Context) : WsClient.Listener {
         val code = data.optString("code", "ERR_UNKNOWN")
         val message = data.optString("message", "服务端拒绝了这次请求")
         if (code == "ERR_SESSION") {
+            // 0.24.0 登录修复：服务端在 hello 阶段拒绝旧 token 时不会进入已握手状态；
+            // 这里清掉旧 token 后立刻重发一次不带 token 的 hello（每个连接只重试一次），
+            // 不再卡在 CONNECTING 直到 11 秒超时；也不把底层错误码直接甩给玩家。
+            val hadToken = _state.value.token != null
             prefs.token = null
             _state.update { it.copy(token = null) }
+            if (hadToken && _state.value.link != LinkState.OPEN && !helloRetriedWithoutToken) {
+                helloRetriedWithoutToken = true
+                sendHello()
+                _state.update { it.copy(linkHint = "登录状态已过期，正在重新登录…") }
+                log("旧登录凭证已失效，已自动清除并重新登录", LogLine.Kind.INFO)
+                return
+            }
         }
         _state.update {
             it.copy(
@@ -1209,6 +1390,7 @@ class GameStore(context: Context) : WsClient.Listener {
     /** 离开房间/断线时清掉所有牌桌临时状态 */
     private fun UiState.withoutRound(): UiState = copy(
         room = null,
+        liveMuted = false,
         roomPassword = "",
         hand = emptyList(),
         turn = null,

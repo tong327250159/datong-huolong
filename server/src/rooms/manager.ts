@@ -35,7 +35,23 @@ export interface ResumeResult {
   player: PlayerState;
 }
 
+/** 0.14.0 公共牌桌摘要（大厅自由联机列表用，不含密码/token） */
+export interface PublicRoomSummary {
+  roomCode: string;
+  name: string;
+  occupied: number;
+  maxPlayers: number;
+  phase: string;
+  joinable: boolean;
+  inRound: boolean;
+  hostNickname: string;
+}
+
 const MAX_CODE_ATTEMPTS = 64;
+/** 公共牌桌房号前缀 + 尾字符（只用房号字母表，避开 0/O/1/I） */
+const PUBLIC_ROOM_PREFIX = 'PUBT';
+const PUBLIC_ROOM_TAIL = 'ABCDEFGHJK';
+const PUBLIC_ROOM_PASSWORD = 'public-table-no-password';
 
 /** 默认定时器：unref 掉，避免测试/退出时被挂住的定时器拖住进程 */
 function defaultSchedule(fn: () => void, ms: number): () => void {
@@ -98,6 +114,73 @@ export class RoomManager {
     }
     this.opts.logger.info('rooms.restored', { count: restored });
     return restored;
+  }
+
+  /** 0.14.0 预置公共牌桌：服务启动时创建/补齐到 count 张，重启后复用已存在的公共房 */
+  ensurePublicRooms(count: number): void {
+    const total = Math.max(0, Math.min(PUBLIC_ROOM_TAIL.length, Math.floor(count)));
+    for (let i = 0; i < total; i += 1) {
+      const code = `${PUBLIC_ROOM_PREFIX}${PUBLIC_ROOM_TAIL[i]}`;
+      const existing = this.rooms.get(code);
+      if (existing) {
+        // 服务重启后公共牌桌统一清空为可自由加入的新桌，避免旧连接占座
+        if (existing.isPublic) existing.resetEmpty();
+        continue;
+      }
+      const name = `自由牌桌 ${i + 1}`;
+      const room = new Room(this.deps, code, hashPassword(`${PUBLIC_ROOM_PASSWORD}:${code}`), undefined, {
+        public: true,
+        publicName: name,
+      });
+      this.rooms.set(code, room);
+      room.persist();
+    }
+    this.opts.logger.info('rooms.public.ready', { count: total });
+  }
+
+  /** 大厅/自由联机列表：10 张公共牌桌按房号排序，返回人数与当前状态 */
+  publicRoomSummaries(): PublicRoomSummary[] {
+    return [...this.rooms.values()]
+      .filter((room) => room.isPublic)
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .map((room) => {
+        const players = room.listPlayers();
+        const host = players.find((p) => p.seat === room.hostSeat);
+        const inRound = room.phase !== 'WAITING' && room.phase !== 'FINISHED';
+        return {
+          roomCode: room.code,
+          name: room.publicName,
+          occupied: players.length,
+          maxPlayers: this.opts.config.room.maxPlayers,
+          phase: room.phase,
+          joinable: !inRound && !room.isFull,
+          inRound,
+          hostNickname: host?.nickname ?? '',
+        };
+      });
+  }
+
+  /** 自由加入公共牌桌：无需密码，只校验是否满员/是否对局中 */
+  joinPublicRoom(code: string, nickname: string): JoinResult {
+    const room = this.requireRoom(code);
+    if (!room.isPublic) {
+      throw new AppError('ERR_ROOM_NOT_FOUND', 'room not found');
+    }
+    if (room.phase !== 'WAITING' && room.phase !== 'FINISHED') {
+      throw new AppError('ERR_ROOM_STATE', 'room is in round');
+    }
+    if (room.isFull) {
+      throw new AppError('ERR_ROOM_FULL', 'room is full');
+    }
+    const token = newToken();
+    const player = room.addPlayer({
+      nickname,
+      playerId: newPlayerId(),
+      token,
+    });
+    this.persistSession(room.code, player);
+    this.opts.logger.info('room.public.joined', { roomCode: room.code, seat: player.seat });
+    return { room, player, token };
   }
 
   createRoom(nickname: string, password: string): JoinResult {
@@ -188,6 +271,7 @@ export class RoomManager {
     const deadline = this.now() - this.opts.config.room.idleTimeoutMs;
     let removed = 0;
     for (const room of [...this.rooms.values()]) {
+      if (room.isPublic) continue; // 公共牌桌由 ensurePublicRooms 维护，永不回收
       const idle = room.phase === 'WAITING' || room.phase === 'DISSOLVED';
       const noOnline = room.listPlayers().every((p) => p.isBot === true || !p.connected);
       if (idle && noOnline && room.lastActivityAt < deadline) {

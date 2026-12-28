@@ -46,8 +46,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
 /**
- * 0.22.0 主题选择器：三套主题各带一张实时色板小预览（A 墨玉鎏金 / B 大同灯会 / C 云冈石青），
- * 点一下立即切换，当前使用中的主题以主色描边 + 「使用中」角标标出；弹窗不自动关闭，方便来回对比。
+ * 0.24.0 主题选择器：三套 UI 优化方案（方案一 晋北牌室·木案手作 / 方案二 大同古城·纸本明信片 /
+ * 方案三 灯下牌局·高对比大字）各自带实时色板小预览；点一下立即整套切换（大厅/房间/牌桌/弹窗同步换肤），
+ * 当前使用中的主题以主色描边 + 「使用中」角标标出；弹窗不自动关闭，方便来回对比。
  */
 @Composable
 fun ThemePickerDialog(
@@ -91,7 +92,7 @@ fun ThemePickerDialog(
                             )
                             if (!tight) {
                                 Text(
-                                    "挑一套顺眼的牌桌与大厅配色，点一下立即生效",
+                                    "三套优化方案自由切换：木案手作 / 纸本明信片 / 灯下大字，点一下整套换肤",
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,
                                     color = HuolongPalette.Muted,
@@ -137,7 +138,7 @@ fun ThemePickerDialog(
                     Spacer(Modifier.height(if (tight) 4.dp else 8.dp))
                     if (!tight) {
                         Text(
-                            "主题会记在本地，下次打开还是这一套；三套主题全部开放，无需解锁。",
+                            "主题会记在本地，下次打开还是这一套；大厅右上角「主题」和牌桌菜单「主题外观」随时可换。",
                             fontSize = 10.5.sp,
                             lineHeight = 14.sp,
                             color = HuolongPalette.Muted,
@@ -191,7 +192,26 @@ private fun ThemeOptionCard(
                         fontSize = 17.sp,
                         color = if (active) HuolongPalette.GoldBright else HuolongPalette.Cream,
                         maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (theme.tag.isNotBlank()) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(HuolongPalette.Panel)
+                                .padding(horizontal = 5.dp, vertical = 1.5.dp),
+                        ) {
+                            Text(
+                                theme.tag,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = HuolongPalette.Muted,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     if (active) {
                         Spacer(Modifier.width(6.dp))
                         Box(
