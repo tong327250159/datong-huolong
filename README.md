@@ -91,3 +91,16 @@ datong-huolong/
 ---
 
 **免责声明**：本应用为纯娱乐性质的单机扑克游戏，不涉及任何形式的赌博或真实货币交易。
+
+---
+
+## 📱 联机版（Android + Node 服务端）
+
+本仓库同时收录 **四人联机版** 的完整源码（当前版本：Android `0.23.0` / 服务端 `0.13.0`）：
+
+- [`android/`](android/) — Kotlin + Jetpack Compose 客户端（`versionCode 38`）：横竖屏牌桌、三套主题、记牌器、托管、局内语音消息、默认连接线上服务
+- [`server/`](server/) — Node.js + TypeScript + `ws` + SQLite 服务端：规则引擎、房间/重连/托管、语音转发、TLS、Docker / Windows 部署脚本
+- [`docs/`](docs/) — 规则冻结、通信协议、状态机、UI 复核与优化方案等文档
+- [`tools/`](tools/) — 语音生成/裁剪、证书生成、备份恢复与迁移演练脚本
+
+> 构建 Android 需要在本机配置 `android/keystore.properties` 签名文件（仓库不包含密钥）；服务端执行 `cd server && npm ci && npm run build` 即可本地构建。线上服务地址与证书指纹见 `android/app/src/main/java/com/datong/huolong/data/Prefs.kt`。

@@ -1,0 +1,193 @@
+{
+  "ruleset": "datong-huolong-qq-v2",
+  "configVersion": "1.6.1",
+  "confirmedAt": "2026-12-20",
+  "source": "用户 2026-12-15《攉龙游戏规则》完整文档（权威版）+ 2026-12-20 速升规则（修订：打3必扣3王→直接升J；回退须闲家≥120；打J/A底牌3王抠底成功→闲家直接升J；原规则/速升规则房主自选）",
+  "table": {
+    "players": 4,
+    "decks": 3,
+    "cardsPerDeck": 54,
+    "totalCards": 162,
+    "handSize": 39,
+    "bottomSize": 6,
+    "dealerTakesBottom": true,
+    "dealerBurySize": 6,
+    "teamOfSeat": [0, 1, 0, 1],
+    "nextSeatStep": 1
+  },
+  "points": {
+    "cardValue": { "5": 5, "10": 10, "K": 10 },
+    "pointsPerDeck": 100,
+    "totalPoints": 300,
+    "bottomMultiplier": 2,
+    "scorePerLevel": 10
+  },
+  "levels": {
+    "order": ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"],
+    "start": "3",
+    "aceWin": "beat",
+    "mustWinRoundAtAce": true,
+    "clampAtAce": true,
+    "perTeamIndependent": true,
+    "trumpSuitFixedAfterFirstRound": true
+  },
+  "trump": {
+    "permanentRanks": ["2", "BJ", "SJ"],
+    "classOrderHighToLow": [
+      "BIG_JOKER",
+      "SMALL_JOKER",
+      "LEVEL_TRUMP_SUIT",
+      "LEVEL_OTHER_SUIT",
+      "TWO_TRUMP_SUIT",
+      "TWO_OTHER_SUIT",
+      "TRUMP_SUIT_RANK"
+    ],
+    "suitOrderDesc": ["S", "H", "D", "C"]
+  },
+  "declare": {
+    "onlyFirstRound": true,
+    "allowedCards": ["BJ"],
+    "mode": "duringDeal",
+    "dealWindowMs": 15000,
+    "counterRequiresStrictlyMore": true,
+    "counterTakesDealer": true,
+    "counterSetsTrumpSuit": true,
+    "trumpFromNextNonJokerAfterDeclaredCard": true,
+    "trumpAnchorForCounter": "lastDealtBigJoker",
+    "declaredButNoCardAfter": "bottom",
+    "noDeclarePolicy": "redeal",
+    "maxRedealAttempts": 5,
+    "revealNextCardToAll": true,
+    "allowLevelCardDeclare": false
+  },
+  "zhaixing": {
+    "enabled": true,
+    "stages": ["BURY", "KOUWANG"],
+    "buryCountsAsZhaixing": true,
+    "notifyOnBury": true,
+    "notifyTemplate": "XX扣了x个大王",
+    "kouwangWindowMs": 15000,
+    "timeoutMeansDecline": true,
+    "maxBigJokersPerPlayer": 3,
+    "allowBothTeams": true,
+    "returnSmallestFirst": true,
+    "returnRankAsc": ["3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A", "2", "SJ", "BJ"],
+    "returnSuitTiebreakAsc": ["S", "H", "D", "C"],
+    "returnExcludeBigJoker": true,
+    "returnExcludePointCards": true,
+    "revealBottomOnZhaixing": true,
+    "levelsPerBigJoker": 3,
+    "overrideNormalUpgrade": true
+  },
+  "play": {
+    "patterns": ["SINGLE", "PAIR", "TRIPLE"],
+    "mustFollowSuit": true,
+    "mustMatchCardCount": true,
+    "mustMatchPatternToBeat": true,
+    "partialFollowMustExhaustSuit": true,
+    "ruffRequiresExactCount": true,
+    "discardMayUseTrump": true,
+    "trickTypeFromLeader": true,
+    "tieGoesToEarlierFromLeader": true,
+    "dealerLeadsFirst": true,
+    "enableTractor": false,
+    "enableThrow": false,
+    "enableBomb": false,
+    "enableTribute": false
+  },
+  "settle": {
+    "xianThreshold": 120,
+    "laodiAffects": "upgradeOnly",
+    "dealerWinKeepsDealerTeam": true,
+    "dealerSeatOnTeamWin": "opposite",
+    "dealerSeatOnXianWin": "next",
+    "bald": { "enabled": false, "levels": 2, "note": "用户 2026-12-16 确认：光头就是 0 分，没有特殊规则；0 分且未抠底也是常规升 1 级，0 分抠底不算光头。保持关闭" },
+    "settleRevealsBottom": true
+  },
+  "fastLevel": {
+    "enabled": true,
+    "node": "2026-12-20 用户新增速升规则（房主可在等待页自选原规则 / 速升规则）",
+    "forceAllBigJokersAtLevel": "3",
+    "forceAllBigJokersTargetLevel": "J",
+    "forceAllBigJokersNote": "速升规则下每局打 3 时，庄家埋底 + 其他玩家扣王必须让 3 个大王全部入底：埋底最多埋 3 张分牌（留足非分牌退还），持王者必须亲自点「全扣」才能开始出牌，在线玩家超时不会代扣、牌局停在扣王阶段等待（仅托管/离线座位由服务端代扣）。3 王入底且赢方应升级时，不按摘星 +9 到 Q，而是赢方直接升到 J（3→J，升 8 级、积分 ±80）；赢方当前级别已达 J 以上时仍按摘星 3N 级。",
+    "levelCardLaodiRollback": { "J": "3", "A": "J" },
+    "levelCardLaodiRollbackNote": "速升规则下庄家打 J 时，闲家最终 ≥120 分且赢下最后一轮、最后一手含 J（单/对/三张 J 均可）抠底成功 → 庄家继续坐庄、庄家级别回 3；打 A 时闲家最终 ≥120 分且最后一手含 A 抠底成功 → 庄家继续坐庄、庄家级别回 J，不结束整场、不算打过 A。闲家 <120 分不触发回退（按常规结算：打 J 庄家不升；打 A 庄家方在 A 级赢下本局即打过 A）。回退局双方不升级、积分不变。",
+    "tripleJokerLaodiPromote": { "levels": ["J", "A"], "target": "J" },
+    "tripleJokerLaodiPromoteNote": "速升规则下打 J 或 A 时，底牌有 3 个大王（含埋底/扣王入底）且闲家最终 ≥120 分抠底成功 → 闲家方直接升到 J（当前级别低于 J 时设为 J，升幅=J-当前级别，积分按实际升幅×10），并换闲家坐庄；此条优先于打 J/A 回退。若闲家当前级别已达 J 或以上，则不走回退，改按摘星 3 王正常升级（+9 封顶 A）。",
+    "roomSelectable": true,
+    "roomRuleModes": { "standard": "原规则（关闭全部速升规则）", "fast": "速升规则（默认）" }
+  },
+  "timers": {
+    "turnMs": 30000,
+    "autoPlayOnTimeout": true,
+    "autoPlayPolicy": "smallestLegalNoRuff",
+    "offlineAutoAfterMs": 180000,
+    "stallTimeoutMs": 180000,
+    "nextRoundDelayMs": 6000,
+    "settlingReadyTimeoutMs": 20000,
+    "autoNextDelayMs": 12000,
+    "buryWindowMs": 30000,
+    "heartbeatMs": 15000,
+    "heartbeatTimeoutMs": 45000
+  },
+  "room": {
+    "codeLength": 6,
+    "maxPlayers": 4,
+    "minPlayersToStart": 4,
+    "archiveRetentionDays": 30,
+    "allowSpectator": false,
+    "allowPublicList": false,
+    "allowMatchmaking": false
+  },
+  "conflictsResolved": [
+    {
+      "id": "C1",
+      "item": "闲家<120 且抠底时谁坐庄",
+      "old": "v1.1：闲家坐庄",
+      "new": "庄家坐庄不升级（胜负只看120线，抠底只决定是否升级）",
+      "reason": "新文档《升级规则》与该文档《胜负判断》一致，覆盖旧述"
+    },
+    {
+      "id": "C2",
+      "item": "光头（闲家0分庄家升2级）",
+      "old": "v1.1：启用",
+      "new": "默认关闭，普通升级恒为1级",
+      "reason": "权威文档未收录光头"
+    },
+    {
+      "id": "C3",
+      "item": "无人亮主",
+      "old": "v1.1：重新发牌",
+      "new": "完全无人亮主→重新发牌；有人亮主但其后已无牌→用底牌第一张非王牌",
+      "reason": "新文档两句话分别对应两种情形"
+    },
+    {
+      "id": "C4",
+      "item": "反主用哪张大王定主花色",
+      "old": "客户端 cardIds 数组的最后一张（随选择顺序）",
+      "new": "发牌顺序里最后一张大王，其后的第一张非王牌（含王牌继续顺延）定主花色；与客户端提交顺序无关",
+      "reason": "用户 2026-12-16 确认：反主用最后一张大王的后一张牌定位主花色"
+    },
+    {
+      "id": "C5",
+      "item": "光头",
+      "old": "v1.1：闲家 0 分且未抠底庄家升 2 级",
+      "new": "不启用；0 分就是 0 分，没有特殊规则",
+      "reason": "用户 2026-12-16 确认：光头就是 0 分，没有特殊规则"
+    },
+    {
+      "id": "C6",
+      "item": "摘星（截王/栽王）",
+      "old": "v1.3：仅排除大王，5/10/K 也可能被退还；底牌仅结算时公开",
+      "new": "摘星用大王换底牌中同张数的非分牌（5/10/K 不换）；有人摘星（大王入底：庄家埋王或玩家扣王）时底牌对所有人可见",
+      "reason": "用户 2026-12-16 采纳同城游攉龙规则：有人栽王时底牌所有人可见，栽王是用王牌换底牌中同张数非分牌"
+    },
+    {
+      "id": "C7",
+      "item": "速升规则（2026-12-20 新增，configVersion 1.6.0 修订；房主自选原规则 / 速升规则）",
+      "old": "v1.5：打 3 三王按摘星 +9 到 Q；打 J/A 被闲家级牌抠底不论闲家分数均回退；速升规则全局强制启用",
+      "new": "速升规则由房主在房间自选（默认速升，可切回原规则，开局后锁定）：① 打 3 必扣 3 大王，3 王入底赢方直接升到 J（3→J，不再到 Q）；② 打 J 闲家用 J 抠底且闲家 ≥120 → 庄家继续坐庄、级别回 3；打 A 闲家用 A 抠底且闲家 ≥120 → 庄家继续坐庄、级别回 J；闲家 <120 不触发回退；③ 打 J 或 A 时底牌有 3 个大王且闲家 ≥120 抠底成功 → 闲家方直接升到 J（优先于回退）",
+      "reason": "用户 2026-12-20 修订速升规则：回退必须闲家 ≥120；3 王打 3 直达 J；打 J/A 底牌 3 王抠底成功闲家直接升 J；两套规则由房主自选"
+    }
+  ]
+}

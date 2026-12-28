@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+test
+scripts
+certs
+backups
+*.log
+*.db
+*.db-wal
+*.db-shm
+.git
+.gitignore
+.env
+.vscode
+.idea

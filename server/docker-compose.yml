@@ -1,0 +1,44 @@
+services:
+  huolong-server:
+    build:
+      context: .
+    image: datong-huolong-server:0.13.0
+    container_name: huolong-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # 只暴露一个业务端口 8080（与 .env 的 PORT 保持一致）。不要改成 80/443
+      # 配了 TLS_CERT_FILE/TLS_KEY_FILE 时同一端口跑 https+wss；都留空则是明文 http+ws（仅内网调试）
+      - "${PORT:-8080}:${PORT:-8080}"
+    volumes:
+      # SQLite 落在宿主机 ./data，迁移时连同 .env、certs、docker-compose.yml 一起拷走即可
+      - ./data:/app/data
+      # 自签证书目录（./certs/server.crt + server.key），只读挂载；不用 TLS 时留空目录即可
+      - ./certs:/app/certs:ro
+      # 在线备份目录：scripts/backup.sh 通过 docker compose exec 在容器里写 ./backups/huolong-*.db
+      - ./backups:/app/backups
+    environment:
+      HOST: 0.0.0.0
+      DB_PATH: /app/data/huolong.db
+      # 两项都非空 -> 同端口 https + wss；都为空 -> 明文（仅内网调试）
+      TLS_CERT_FILE: ${TLS_CERT_FILE:-}
+      TLS_KEY_FILE: ${TLS_KEY_FILE:-}
+      # 0.23.0 局内语音：默认 64KB 帧上限（旧 .env 未配该项时也走默认值）
+      MAX_FRAME_BYTES: ${MAX_FRAME_BYTES:-65536}
+    healthcheck:
+      test: ["CMD", "node", "dist/healthcheck.js"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # 1核1G 机器上给容器设上限，避免 OOM 拖垮整机
+    mem_limit: 512m
+    memswap_limit: 512m
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
